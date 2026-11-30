@@ -28,6 +28,109 @@ const AdminSetup = (() => {
     fillCourse(info.course);
     if (!canEdit) $('#courseForm').querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = true; });
     $('#courseForm').addEventListener('submit', saveCourse);
+    document.querySelectorAll('[data-inspect]').forEach((b) => b.addEventListener('click', () => inspect(b.dataset.inspect, b)));
+    DD.api('/api/admin/last-edit').then((r) => {
+      const e = r.edit;
+      if (e) $('#lastEdit').textContent = 'Last change in a linked sheet: ' + e.sheet + (e.tab ? ', ' + e.tab : '') + (e.cell ? ' ' + e.cell : '') +
+        (e.by ? ' by ' + e.by : '') + ', ' + DD.fmt(e.at) + '. Students see it on their next page load.';
+    }).catch(() => {});
+    if (!canEdit) return;
+    const today = new Date().toISOString().slice(0, 10);
+    $('#rStart').value = today;
+    $('#rEnd').value = new Date(Date.now() + 120 * 864e5).toISOString().slice(0, 10);
+    $('#mkRegister').addEventListener('click', makeRegister);
+    $('#mkGrades').addEventListener('click', makeGrades);
+    $('#syncCheck').addEventListener('click', () => sync(true));
+    $('#syncRun').addEventListener('click', () => sync(false));
+  }
+
+  /** "Lecture 1" → /^Lecture\s*\d+$/ : one example heading stands for every heading of its shape. */
+  function shapeOf(example) {
+    const t = String(example || '').trim();
+    if (!t || /^C\d+$/i.test(t)) return '';
+    if (/^\/.+\/$/.test(t)) return t;
+    return '/^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d+/g, '\\d+').replace(/\s+/g, '\\s*') + '$/';
+  }
+
+  async function inspect(kind, btn) {
+    const box = $('#inspect-' + kind);
+    box.hidden = false;
+    box.innerHTML = '<p class="muted small">Reading the sheet…</p>';
+    const body = kind === 'grades'
+      ? { kind, link: $('#cGradeSheet').value.trim(), gradeRoll: $('#cGradeRoll').value.trim() }
+      : { kind, link: $('#cAttSheet').value.trim(), registerRoll: $('#cRegRoll').value.trim(), registerClass: shapeOf($('#cRegClass').value) };
+    DD.busy(btn, true, 'Testing…');
+    try {
+      const r = await DD.api('/api/admin/sheets/inspect', body);
+      box.innerHTML = renderInspect(r);
+    } catch (e) {
+      box.innerHTML = '<p class="err small">' + DD.esc(e.message) + '</p>';
+    } finally {
+      DD.busy(btn, false);
+    }
+  }
+
+  function renderInspect(r) {
+    if (!r.tabs.length) {
+      return '<div class="banner warn small"><b>Nothing recognised in ' + DD.esc(r.title || 'this sheet') + '.</b> ' +
+        (r.kind === 'grades' ? 'The grade sheet needs a roll-number column.' : 'The register needs a roll-number column and class columns.') +
+        ' Name its headings under <i>My sheets use their own column headings</i> and press Test again. Headings found:' +
+        r.preview.map((t) => '<div><b>' + DD.esc(t.name) + ':</b> ' + t.headings.slice(0, 14).map((h) => '<code>' + DD.esc(h) + '</code>').join(' ') + '</div>').join('') + '</div>';
+    }
+    const rows = r.tabs.map((t) => r.kind === 'grades'
+      ? '<li><b>' + DD.esc(t.name) + '</b>: ' + t.students + ' students' + (t.notOnRoll ? ', <span class="warn-t">' + t.notOnRoll + ' not on the roll list</span>' : '') +
+        '<br><span class="muted">' + t.columns.map((c) => DD.esc(c.label) + (c.max ? ' /' + c.max : '') + (c.total ? ' (total)' : '')).join(' · ') + '</span></li>'
+      : '<li><b>' + DD.esc(t.name) + '</b>' + (t.combined ? ' <span class="muted">(combined copy)</span>' : '') + ': ' + t.students + ' students, ' + t.classes + ' classes, ' + t.held + ' held' +
+        (t.last ? ', last ' + DD.esc(t.last) : '') + (t.notOnRoll ? ', <span class="warn-t">' + t.notOnRoll + ' not on the roll list</span>' : '') + '</li>');
+    return '<div class="banner ok small"><b>' + DD.esc(r.title || 'Sheet') + '</b> reads correctly.<ul>' + rows.join('') + '</ul>' +
+      (r.missing ? '<span class="warn-t">' + r.missing + ' students on the roll list are not in the register:</span> use <i>Keep them in step</i> below.' : '') +
+      '<span class="muted"> Save course details to use it.</span></div>';
+  }
+
+  async function makeRegister() {
+    showErr('#mkErr', '');
+    const days = [...document.querySelectorAll('#rDays input:checked')].map((x) => Number(x.value));
+    const body = { start: $('#rStart').value, end: $('#rEnd').value, days, holidays: lines($('#rHolidays').value), share: $('#mkShare').checked };
+    if ($('#cAttSheet').value.trim() && !confirm('A class register is already linked. Create a new one and link it instead? The old sheet is kept as it is.')) return;
+    await make('/api/admin/sheets/create-register', body, $('#mkRegister'), (r) => 'Class register created: ' + r.tabs.map((t) => DD.esc(t.name) + ' (' + t.students + ')').join(', ') + ', ' + r.classes + ' classes.');
+  }
+  async function makeGrades() {
+    showErr('#mkErr', '');
+    const n = (id) => Number($(id).value) || 0;
+    const body = { quizzes: n('#gQ'), quizMax: n('#gQm'), assignments: n('#gA'), assignMax: n('#gAm'), minorMax: n('#gMi'), majorMax: n('#gMa'), share: $('#mkShare').checked };
+    if ($('#cGradeSheet').value.trim() && !confirm('A grade sheet is already linked. Create a new one and link it instead? The old sheet is kept as it is.')) return;
+    await make('/api/admin/sheets/create-grades', body, $('#mkGrades'), (r) => 'Grade sheet created: ' + r.students + ' students, ' + r.columns.map(DD.esc).join(' · ') + '.');
+  }
+  async function make(path, body, btn, text) {
+    DD.busy(btn, true, 'Creating…');
+    try {
+      const r = await DD.api(path, body);
+      $('#mkOut').innerHTML = '<div class="banner ok small">' + text(r) + ' <a href="' + DD.esc(r.url) + '" target="_blank" rel="noopener">Open it ↗</a>' +
+        (r.shared ? ' Shared with ' + r.shared + ' admin' + (r.shared === 1 ? '' : 's') + '.' : '') + '</div>';
+      info = await DD.api('/api/admin/course');
+      fillCourse(info.course);
+      load();
+    } catch (e) {
+      showErr('#mkErr', e.message);
+    } finally {
+      DD.busy(btn, false);
+    }
+  }
+
+  async function sync(dryRun) {
+    const out = $('#syncOut');
+    out.textContent = dryRun ? 'Checking…' : 'Adding…';
+    const res = {};
+    for (const target of ['register', 'grades']) {
+      try { res[target] = await DD.api('/api/admin/sheets/sync', { target, dryRun }); } catch (e) { res[target] = { error: e.message }; }
+    }
+    const line = (name, r) => '<div><b>' + name + ':</b> ' + (r.error ? '<span class="err">' + DD.esc(r.error) + '</span>'
+      : (r.added ? r.added + (dryRun ? ' to add' : ' added') + (r.byTab ? ' (' + r.byTab.map((t) => DD.esc(t.tab) + ' ' + t.count).join(', ') + ')' : '') +
+        (dryRun && r.rolls.length ? ': <span class="mono">' + r.rolls.slice(0, 12).map(DD.esc).join(', ') + (r.added > 12 ? ', …' : '') + '</span>' : '')
+        : 'nothing missing') + (r.note ? ' (' + DD.esc(r.note) + ')' : '')) + '</div>';
+    out.innerHTML = line('Class register', res.register) + line('Grade sheet', res.grades);
+    $('#syncRun').disabled = !dryRun || !((res.register && res.register.added) || (res.grades && res.grades.added));
+    if (!dryRun) DD.toast('Roll list copied into the sheets.');
   }
 
   function fillCourse(c) {
@@ -52,6 +155,9 @@ const AdminSetup = (() => {
     $('#cGradeTab').value = c.gradeTab || '';
     $('#cPortalUrl').value = c.portalUrl || '';
     $('#cPrefix').value = c.idPrefix || '';
+    $('#cRegRoll').value = c.registerRoll || '';
+    $('#cRegClass').value = c.registerClass || '';
+    $('#cGradeRoll').value = c.gradeRoll || '';
     $('#cGcr').checked = c.classroomAssignments === true;
     const w = c.scheme || {};
     $('#wQuiz').value = w.quizzes; $('#wAssign').value = w.assignments; $('#wMinor').value = w.minor; $('#wMajor').value = w.major;
@@ -73,6 +179,7 @@ const AdminSetup = (() => {
       attendanceSheet: $('#cAttSheet').value.trim(), attendanceTab: $('#cAttTab').value.trim(),
       gradeSheet: $('#cGradeSheet').value.trim(), gradeTab: $('#cGradeTab').value.trim(),
       classroomAssignments: $('#cGcr').checked,
+      registerRoll: $('#cRegRoll').value.trim(), registerClass: shapeOf($('#cRegClass').value), gradeRoll: $('#cGradeRoll').value.trim(),
       scheme: { quizzes: Number($('#wQuiz').value) || 0, assignments: Number($('#wAssign').value) || 0, minor: Number($('#wMinor').value) || 0, major: Number($('#wMajor').value) || 0 },
       portalUrl: $('#cPortalUrl').value.trim() || location.origin + '/', idPrefix: $('#cPrefix').value.trim().toUpperCase() || 'DD',
     };
@@ -92,6 +199,27 @@ const AdminSetup = (() => {
     }
   }
 
+  // ───────── Seating dashboard token and snapshots (Settings) ─────────
+  async function openToken() {
+    const state = (r) => { $('#tokenState').textContent = r.exists ? 'A token exists, made ' + DD.fmt(r.createdAt) + '. It is shown only once; make a new one if it is lost.' : 'No token yet: the dashboard cannot publish here.'; };
+    try { state(await DD.api('/api/admin/publish-token', { action: 'status' })); } catch (e) { $('#tokenState').textContent = e.message; }
+    $('#tokenMake').addEventListener('click', async () => {
+      if (!confirm('Make a new token? Any older token stops working.')) return;
+      const r = await DD.api('/api/admin/publish-token', { action: 'create' });
+      $('#tokenOut').innerHTML = '<div class="banner ok small">Copy it now; it is not shown again.<br><code class="mono" style="user-select:all;word-break:break-all">' + DD.esc(r.token) + '</code><br>Portal address: <code>' + DD.esc(location.origin) + '</code></div>';
+      state({ exists: true, createdAt: r.createdAt });
+    });
+    $('#tokenRevoke').addEventListener('click', async () => {
+      if (!confirm('Revoke the token? The dashboard can no longer publish until you make a new one.')) return;
+      state(await DD.api('/api/admin/publish-token', { action: 'revoke' }));
+      $('#tokenOut').innerHTML = '';
+    });
+    $('#snapNow').addEventListener('click', async () => {
+      $('#snapOut').textContent = 'Sending…';
+      try { $('#snapOut').textContent = (await DD.api('/api/admin/snapshot', {})).result; } catch (e) { $('#snapOut').textContent = e.message; }
+    });
+  }
+
   // ───────── Students ─────────
   async function openStudents(canEdit) {
     try {
@@ -108,6 +236,62 @@ const AdminSetup = (() => {
     if (!canEdit) return;
     $('#stuFile').addEventListener('change', chooseFile);
     $('#stuUpload').addEventListener('click', upload);
+    $('#gcLoad').addEventListener('click', loadCourses);
+    $('#gcCourse').addEventListener('change', () => { $('#gcUse').disabled = !$('#gcCourse').value; $('#gcGradesRow').hidden = true; });
+    $('#gcUse').addEventListener('click', useClassroom);
+    $('#gcGrades').addEventListener('click', () => classroomGrades(true));
+  }
+
+  // ───────── Google Classroom ─────────
+  async function loadCourses() {
+    const out = $('#gcOut');
+    out.textContent = 'Loading your Classroom courses…';
+    try {
+      const r = await DD.api('/api/admin/classroom/courses', {});
+      $('#gcCourse').innerHTML = '<option value="">Choose a course</option>' + r.courses.map((c) => '<option value="' + DD.esc(c.id) + '">' + DD.esc(c.name + (c.section ? ' · ' + c.section : '')) + '</option>').join('');
+      out.textContent = r.courses.length ? r.courses.length + ' active course' + (r.courses.length === 1 ? '' : 's') + '.' : 'No active Classroom courses where the deploying account is a teacher.';
+    } catch (e) {
+      out.innerHTML = '<span class="err">' + DD.esc(e.message) + '</span>';
+    }
+  }
+
+  async function useClassroom() {
+    const id = $('#gcCourse').value;
+    const out = $('#gcOut');
+    out.textContent = 'Reading the class list…';
+    try {
+      const r = await DD.api('/api/admin/classroom/roster', { courseId: id });
+      out.innerHTML = r.rows.length + ' students in Classroom' + (r.unmatched ? ', <span class="warn-t">' + r.unmatched + ' whose email does not look like a roll number</span> (they are left out)' : '') + '.';
+      const rows = r.rows.filter((x) => x.ok).map((x) => ({ roll: x.roll, name: x.name, batch: x.batch, email: x.email }));
+      await preview(rows, 'Google Classroom');
+      const w = await DD.api('/api/admin/classroom/work', { courseId: id });
+      if (w.work.length && info && info.course.gradeSheet !== undefined) {
+        const cols = await DD.api('/api/admin/sheets/inspect', { kind: 'grades', link: info.course.gradeSheet || '' }).catch(() => null);
+        const names = cols && cols.tabs[0] ? cols.tabs[0].columns.filter((c) => !c.total).map((c) => c.label) : [];
+        $('#gcWork').innerHTML = w.work.map((x) => '<option value="' + DD.esc(x.id) + '">' + DD.esc(x.title + (x.maxPoints ? ' (/' + x.maxPoints + ')' : '')) + '</option>').join('');
+        $('#gcCol').innerHTML = names.map((n) => '<option>' + DD.esc(n) + '</option>').join('');
+        $('#gcGradesRow').hidden = !names.length;
+      }
+    } catch (e) {
+      out.innerHTML = '<span class="err">' + DD.esc(e.message) + '</span>';
+    }
+  }
+
+  async function classroomGrades(dryRun) {
+    const body = { courseId: $('#gcCourse').value, workId: $('#gcWork').value, column: $('#gcCol').value, dryRun };
+    const out = $('#gcOut');
+    try {
+      const r = await DD.api('/api/admin/classroom/grades', body);
+      if (dryRun) {
+        if (!r.filled) { out.textContent = r.graded + ' graded in Classroom; nothing to copy (' + r.kept + ' already have a mark in the sheet' + (r.notInSheet ? ', ' + r.notInSheet + ' not in the sheet' : '') + ').'; return; }
+        if (!confirm('Copy ' + r.filled + ' marks into the "' + body.column + '" column? Only empty cells are filled; ' + r.kept + ' marks already there stay as they are.')) return;
+        return classroomGrades(false);
+      }
+      out.textContent = r.filled + ' marks copied into "' + body.column + '".';
+      DD.toast('Grades copied.');
+    } catch (e) {
+      out.innerHTML = '<span class="err">' + DD.esc(e.message) + '</span>';
+    }
   }
 
   function renderList() {
@@ -191,6 +375,15 @@ const AdminSetup = (() => {
       })).filter((r) => r.roll);
     }
     if (!rows.length) { showErr('#stuErr', 'No roll numbers found. The file needs a column headed "Roll" (or "Roll No", "Roll Number", "Enrolment No").'); return; }
+    await preview(rows, file.name);
+  }
+
+  /** Checks rows with the server (dry run) and shows what replacing the list would change. */
+  async function preview(rows, source) {
+    pending = null;
+    $('#stuUpload').disabled = true;
+    showErr('#stuErr', '');
+    const file = { name: source };
     let check;
     try { check = await DD.api('/api/admin/students', { rows, dryRun: true }); } catch (e) { showErr('#stuErr', e.message); return; }
     pending = rows;
@@ -235,5 +428,5 @@ const AdminSetup = (() => {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
-  return { load, openCourse, openStudents, info: () => (info ? info.course : null) };
+  return { load, openCourse, openStudents, openToken, info: () => (info ? info.course : null) };
 })();

@@ -22,6 +22,12 @@ COURSE = "DEMO101"
 # Fallback only: the doubt deadline is set on Admin › Settings.
 SUBMISSIONS_CLOSE = ""
 
+# Optional "fast pages": student pages served from Cloudflare KV snapshots (README, "Faster pages").
+# `npm run setup` can create the namespace and fill this in for you.
+# [[kv_namespaces]]
+# binding = "SNAP"
+# id = "your-namespace-id"
+
 # Secrets are never written here. `npm run setup` sets them:
 #   APPS_SCRIPT_URL  the Apps Script web app URL (…/exec)
 #   API_SECRET       printed by generateApiSecret() in the Apps Script editor

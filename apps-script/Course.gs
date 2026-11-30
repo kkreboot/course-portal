@@ -44,6 +44,9 @@ const COURSE_DEFAULTS_ = {
   // 0 leaves a part out. The Major counts only once an admin turns on "Final marks".
   scheme: { quizzes: 20, assignments: 10, minor: 25, major: 45 },
   classroomAssignments: false,                   // true: assignment-mark queries go to Google Classroom, not the Report button
+  registerRoll: '',                              // register's roll-number heading, if not "Roll Number" (exact text, or /regex/)
+  registerClass: '',                             // register's class headings, if not C1, C2, ... (e.g. /^Lecture\s*\d+$/)
+  gradeRoll: '',                                 // grade sheet's roll-number heading, if not "Roll No"
 };
 
 // Fields an admin may change from the page, with their type.
@@ -53,6 +56,7 @@ const COURSE_FIELDS_ = {
   signature: 'long', attendanceSignature: 'long', threshold: 'number', calendarYear: 'number',
   batches: 'list', modules: 'list', idPrefix: 'text', attendanceSheet: 'text', attendanceTab: 'text',
   gradeSheet: 'text', gradeTab: 'text', scheme: 'scheme', classroomAssignments: 'bool',
+  registerRoll: 'text', registerClass: 'text', gradeRoll: 'text',
 };
 
 let courseCache_ = null;
@@ -171,6 +175,7 @@ function apiSaveCourse_(actor, p) {
   PropertiesService.getScriptProperties().setProperty('COURSE_INFO', JSON.stringify(merged));
   courseCache_ = null;
   CacheService.getScriptCache().removeAll(['admin_att', 'grades']);
+  if (next.attendanceSheet !== undefined || next.gradeSheet !== undefined) { try { installTriggers(); } catch (err) { console.error('triggers: ' + err.message); } }
   audit_(actor, 'Course details saved', Object.keys(next).join(', '));
   return apiCourse_(actor);
 }

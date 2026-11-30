@@ -278,6 +278,16 @@
           <div class="actions"><button class="btn primary" type="submit" id="marksSave">Save</button>
             <button class="btn" type="button" id="marksRefresh" title="Students see marks at most a minute behind the grade sheet; this makes it immediate">Refresh marks now</button></div>
         </form>
+        <div class="card admin admin-only" id="tokenCard">
+          <h2 class="panel-title">Seating dashboard</h2>
+          <p class="panel-sub">The <a href="https://github.com/kkreboot/course-attendance-dashboard" target="_blank" rel="noopener">seating dashboard</a> can publish classroom and exam seating here with a token: paste the portal address and the token on its <b>Publish to portal</b> page. Anyone with the token can replace the seating, so keep it private.</p>
+          <p id="tokenState" class="small muted">Loading…</p>
+          <div class="actions"><button class="btn" type="button" id="tokenMake">Make a new token</button><button class="btn" type="button" id="tokenRevoke">Revoke</button></div>
+          <div id="tokenOut"></div>
+          <h3 class="panel-title sm">Fast pages</h3>
+          <p class="small muted">With a Cloudflare KV namespace bound as <code>SNAP</code> (README, "Faster pages"), the sheet sends every student's marks and attendance to Cloudflare whenever something changes, at most every 15 minutes, and their pages load from there.</p>
+          <div class="actions"><button class="btn" type="button" id="snapNow">Send a snapshot now</button><span class="small muted" id="snapOut"></span></div>
+        </div>
         <form class="card admin" id="accessForm" novalidate>
           <h2 class="panel-title">Who can open this page</h2>
           <p class="panel-sub">Owners are set by <code>setup()</code> in the Apps Script and always have full access: <span id="owners"></span>.</p>
@@ -441,14 +451,31 @@
             <div class="hint">Weight of each part in the total. Grade-sheet columns are matched by name: <i>Quiz…</i>, <i>Assign…</i>, <i>Minor</i>, <i>Major</i>. 0 leaves a part out; the Major counts once "Final marks" is on.</div></div>
 
           <h3 class="panel-title sm">Linked sheets</h3>
-          <div class="field"><label for="cAttSheet">Class register (Google Sheet link)</label><input type="url" id="cAttSheet" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…   (empty: this course sheet)">
+          <p class="muted small" id="lastEdit"></p>
+          <div class="field"><label for="cAttSheet">Class register (Google Sheet link)</label>
+            <div class="link-row"><input type="url" id="cAttSheet" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…   (empty: this course sheet)">
+              <button class="btn sm" type="button" data-inspect="register">Test</button></div>
+            <div class="inspect" id="inspect-register" hidden></div>
             <div class="hint">Tabs with a <code>Roll Number</code> header and class columns <code>C1, C2, …</code>; marks Y, N, L, E. Share it (Viewer) with the account that deployed the Apps Script.</div></div>
           <div class="row2">
             <div class="field"><label for="cAttTab">Preferred register tab</label><input type="text" id="cAttTab" maxlength="60" placeholder="Combined"></div>
             <div class="field"><label for="cGradeTab">Grade tab</label><input type="text" id="cGradeTab" maxlength="60" placeholder="Grades"></div>
           </div>
-          <div class="field"><label for="cGradeSheet">Grade sheet (Google Sheet link)</label><input type="url" id="cGradeSheet" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…   (empty: this course sheet)">
+          <div class="field"><label for="cGradeSheet">Grade sheet (Google Sheet link)</label>
+            <div class="link-row"><input type="url" id="cGradeSheet" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…   (empty: this course sheet)">
+              <button class="btn sm" type="button" data-inspect="grades">Test</button></div>
+            <div class="inspect" id="inspect-grades" hidden></div>
             <div class="hint">One row per student with a <code>Roll No</code> column, one column per assessment, maximum in the heading: <code>Quiz 1 (/10)</code>.</div></div>
+          <details class="more">
+            <summary>My sheets use their own column headings</summary>
+            <div class="row2" style="margin-top:.6rem">
+              <div class="field"><label for="cRegRoll">Register: roll-number heading</label><input type="text" id="cRegRoll" maxlength="80" placeholder="Roll Number"></div>
+              <div class="field"><label for="cRegClass">Register: a class heading, e.g. <i>Lecture 1</i></label><input type="text" id="cRegClass" maxlength="80" placeholder="C1">
+                <div class="hint">Type one example; every heading of the same shape is read as a class, in order.</div></div>
+            </div>
+            <div class="field"><label for="cGradeRoll">Grade sheet: roll-number heading</label><input type="text" id="cGradeRoll" maxlength="80" placeholder="Roll No"></div>
+            <div class="hint">Press <b>Test</b> above to try these before saving. Leave empty for the usual headings.</div>
+          </details>
           <div class="row2">
             <div class="field"><label for="cPortalUrl">Portal address</label><input type="url" id="cPortalUrl" spellcheck="false" placeholder="https://course-portal.example.workers.dev/">
               <div class="hint">For links in mail. Filled in from this page's address if empty.</div></div>
@@ -461,6 +488,48 @@
             <span class="muted small" id="courseNote"></span>
           </div>
         </form>
+        <div id="sheetTools">
+        <div class="card admin admin-only">
+          <h2 class="panel-title">Create the sheets</h2>
+          <p class="panel-sub">Start the class register and the grade sheet from the roll list, already in the format the portal reads. They are created in the Drive of the account that deployed the script and linked above automatically.</p>
+          <details class="more" open>
+            <summary><b>Class register</b> from a timetable</summary>
+            <div class="row2" style="margin-top:.6rem">
+              <div class="field"><label for="rStart">First class</label><input type="date" id="rStart"></div>
+              <div class="field"><label for="rEnd">Last class</label><input type="date" id="rEnd"></div>
+            </div>
+            <div class="field"><span class="label">Class days</span>
+              <div class="checks" id="rDays">
+                <label class="check inline"><input type="checkbox" value="1" checked> Mon</label><label class="check inline"><input type="checkbox" value="2"> Tue</label>
+                <label class="check inline"><input type="checkbox" value="3" checked> Wed</label><label class="check inline"><input type="checkbox" value="4"> Thu</label>
+                <label class="check inline"><input type="checkbox" value="5" checked> Fri</label><label class="check inline"><input type="checkbox" value="6"> Sat</label>
+              </div></div>
+            <div class="field"><label for="rHolidays">No class on (one date per line, yyyy-mm-dd)</label><textarea id="rHolidays" rows="3" spellcheck="false" placeholder="2026-10-02"></textarea></div>
+            <p class="small muted">One tab per batch from the roll list, columns C1, C2, … with the dates above them, Y / N / L / E / N/A dropdowns, colours and a % column.</p>
+            <div class="actions"><button class="btn primary" type="button" id="mkRegister">Create class register</button></div>
+          </details>
+          <details class="more">
+            <summary><b>Grade sheet</b> from the marks scheme</summary>
+            <div class="row4" style="margin-top:.6rem">
+              <label>Quizzes<input type="number" id="gQ" min="0" max="10" value="2"></label><label>Quiz out of<input type="number" id="gQm" min="1" value="10"></label>
+              <label>Assignments<input type="number" id="gA" min="0" max="10" value="3"></label><label>Assignment out of<input type="number" id="gAm" min="1" value="10"></label>
+              <label>Minor out of<input type="number" id="gMi" min="0" value="25"></label><label>Major out of<input type="number" id="gMa" min="0" value="45"></label>
+            </div>
+            <p class="small muted">A Grades tab with one row per student and a Total column worked out with the weighting above.</p>
+            <div class="actions"><button class="btn primary" type="button" id="mkGrades">Create grade sheet</button></div>
+          </details>
+          <label class="check"><input type="checkbox" id="mkShare" checked> Share the new sheets with the other admins (editors)</label>
+          <div class="err" id="mkErr" role="alert" hidden></div>
+          <div id="mkOut"></div>
+        </div>
+        <div class="card admin admin-only">
+          <h2 class="panel-title">Keep them in step with the roll list</h2>
+          <p class="panel-sub">Adds students who are on the roll list but missing from the register (to their batch's tab) or the grade sheet. Existing rows are never changed or removed.</p>
+          <div class="actions"><button class="btn" type="button" id="syncCheck">Check</button>
+            <button class="btn primary" type="button" id="syncRun" disabled>Add missing students</button></div>
+          <div id="syncOut" class="small"></div>
+        </div>
+      </div>
       </div>
 
       <!-- Students (roll list) -->
@@ -479,6 +548,17 @@
             <div id="stuPreview"></div>
             <div class="err" id="stuErr" role="alert" hidden></div>
           </div>
+          <details class="more admin-only" id="gcBox">
+            <summary>Import from Google Classroom</summary>
+            <p class="small muted">Lists the Classroom courses of the account that deployed the script. The roll number is taken from each student's email (the part before @).</p>
+            <div class="toolbar"><select id="gcCourse" aria-label="Classroom course"><option value="">Load courses…</option></select>
+              <button class="btn sm" type="button" id="gcLoad">Load courses</button><button class="btn sm" type="button" id="gcUse" disabled>Use this class</button></div>
+            <div class="toolbar" id="gcGradesRow" hidden>
+              <select id="gcWork" aria-label="Classroom assignment"></select>
+              <select id="gcCol" aria-label="Grade sheet column"></select>
+              <button class="btn sm" type="button" id="gcGrades">Copy grades into the grade sheet</button></div>
+            <div class="small" id="gcOut"></div>
+          </details>
           <div class="toolbar"><input type="search" id="stuSearch" placeholder="Search roll or name" aria-label="Search the roll list">
             <div class="spacer"></div><button class="btn sm" type="button" id="stuCsv">Download CSV</button></div>
           <div id="stuList"><p class="muted">Loading…</p></div>

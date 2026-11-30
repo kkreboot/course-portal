@@ -54,12 +54,26 @@ async function main() {
   const domain = (await ask('Institute email domain (only these accounts can sign in; "-" for any Google account)', getVar(toml, 'ALLOWED_DOMAIN'))).replace(/^@/, '');
   toml = setVar(toml, 'ALLOWED_DOMAIN', domain === '-' ? '' : domain.toLowerCase());
   toml = setVar(toml, 'COURSE', await ask('Course code (shown until the sheet answers)', getVar(toml, 'COURSE')));
+  if (!/^\[\[kv_namespaces\]\]/m.test(toml)) {
+    const fast = (await ask('Turn on fast pages (student pages served from Cloudflare KV, free)? y/n', 'y')).toLowerCase().startsWith('y');
+    if (fast) {
+      const r = spawnSync(WRANGLER, ['wrangler', 'kv', 'namespace', 'create', name + '-snap'], { encoding: 'utf8' });
+      const id = ((r.stdout || '') + (r.stderr || '')).match(/id\s*=\s*"([0-9a-f]{32})"|"id":\s*"([0-9a-f]{32})"/);
+      if (id) {
+        toml = toml.replace(/# \[\[kv_namespaces\]\]\n# binding = "SNAP"\n# id = "your-namespace-id"/, '[[kv_namespaces]]\nbinding = "SNAP"\nid = "' + (id[1] || id[2]) + '"');
+        if (!/^\[\[kv_namespaces\]\]/m.test(toml)) toml += '\n[[kv_namespaces]]\nbinding = "SNAP"\nid = "' + (id[1] || id[2]) + '"\n';
+        ok('KV namespace created for fast pages');
+      } else warn('Could not create the KV namespace; fast pages stay off (README, "Faster pages").');
+    }
+  }
   writeFileSync(TOML, toml);
   ok('wrangler.toml saved');
 
   // 3. Secrets
-  console.log('\n' + dim('From the Apps Script editor (README, steps 2-3):'));
-  let url = await ask('Apps Script web app URL (ends in /exec)');
+  console.log('\n' + dim('From the Apps Script editor or `npm run script:deploy` (README, steps 2-3):'));
+  let saved = '';
+  try { saved = readFileSync(new URL('../.clasp-deployment', import.meta.url), 'utf8').trim(); } catch { /* not linked */ }
+  let url = await ask('Apps Script web app URL (ends in /exec)', saved ? 'https://script.google.com/macros/s/' + saved + '/exec' : '');
   if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) && !/^AKfy[\w-]{20,}$/.test(url)) throw new Error('That is not an Apps Script web app URL (https://script.google.com/macros/s/…/exec).');
   const secret = await askSecret('API secret printed by generateApiSecret() (hidden; Enter to keep the current one)');
   rl.close();

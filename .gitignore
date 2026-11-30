@@ -6,3 +6,7 @@ node_modules/
 .DS_Store
 # Your real class lists never belong in the repository.
 private/
+# clasp: the link to your own Apps Script project
+.clasp.json
+.clasp-deployment
+.clasp-unused-Code.js

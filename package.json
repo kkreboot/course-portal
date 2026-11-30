@@ -1,6 +1,6 @@
 {
   "name": "course-portal",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Student portal for a university course: marks, attendance, seating, doubts and mark queries. Cloudflare Worker + Google Apps Script + Google Sheets.",
@@ -11,7 +11,11 @@
     "deploy": "wrangler deploy",
     "check": "node scripts/check.mjs",
     "test": "node --test test/*.test.js",
-    "demo": "node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs",
+    "update": "node scripts/update.mjs",
+    "script:create": "node scripts/script.mjs create",
+    "script:push": "node scripts/script.mjs push",
+    "script:deploy": "node scripts/script.mjs deploy"
   },
   "devDependencies": {
     "wrangler": "^4.20.0"

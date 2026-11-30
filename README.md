@@ -135,30 +135,61 @@ npm install
 
 ### 2. Create the course sheet and its script
 
-1. Go to https://sheets.new and create a Google Sheet. Name it, for example, *DEMO101 Course Portal*.
-2. Open **Extensions › Apps Script**. Name the project after the course.
-3. Replace the contents of the starting file `Code.gs` with
-   [`apps-script/DoubtDesk.gs`](apps-script/DoubtDesk.gs). Then add two more script files with
-   **＋ › Script**, named `Course` and `WebApi`, and paste in
-   [`apps-script/Course.gs`](apps-script/Course.gs) and [`apps-script/WebApi.gs`](apps-script/WebApi.gs).
-4. Optional: in `Course.gs`, put your email in `SETUP.FIRST_ADMIN`. If you leave it empty, whoever
-   runs setup becomes the first admin.
-5. Choose **`setup`** in the function list at the top and press **Run**. Google asks for permission:
-   choose your account, then **Advanced › Go to … (unsafe) › Allow**. "Unsafe" only means Google
-   hasn't reviewed a script you wrote yourself. Setup creates the Queue, Staff, Dashboard and
-   Students tabs and makes you the first admin.
-6. Choose **`generateApiSecret`** and press **Run**, then open the **Execution log** and copy the
-   `API_SECRET = …` value. Keep it private: it is the key to your data.
+Pick one of three ways. Each ends with a Google Sheet that has a **Course Portal** menu.
+
+**A. From the command line (recommended).** This uses Google's `clasp` tool and involves no
+copy-pasting.
+
+1. Once only: turn on **Google Apps Script API** at https://script.google.com/home/usersettings.
+2. Run:
+
+   ```bash
+   npm run script:create "DEMO101 Course Portal"
+   ```
+
+   A browser window asks you to sign in to Google. The command then creates a new Google Sheet with
+   the script attached and prints its link.
+
+**B. Copy a template sheet.** If the course you're joining has published a template (see
+[docs/TEMPLATE.md](docs/TEMPLATE.md)), open its **Make a copy** link. The script comes with the copy.
+
+**C. By hand.**
+
+1. Go to https://sheets.new to create a sheet, then open **Extensions › Apps Script**.
+2. Paste each file in [`apps-script/`](apps-script) into a script file of the same name (**＋ ›
+   Script**): `DoubtDesk`, `Course`, `WebApi` and `Sheets`.
+3. Under **Project Settings**, tick *Show "appsscript.json"* and paste in
+   [`apps-script/appsscript.json`](apps-script/appsscript.json). This adds the permissions and the
+   Google Classroom service.
+
+**Then, in the sheet:**
+
+1. Reload the sheet. Optionally, before reloading, put your email in `SETUP.FIRST_ADMIN` in
+   `Course.gs`; if you leave it empty, whoever runs setup becomes the first admin.
+2. Choose **Course Portal › Set up this sheet**. Google asks for permission: choose your account,
+   then **Advanced › Go to … (unsafe) › Allow**. "Unsafe" only means Google hasn't reviewed a script
+   you wrote yourself.
+3. Setup creates the Queue, Staff, Dashboard and Students tabs and makes you the first admin.
+4. Choose **Course Portal › Generate API secret…** and copy the secret it shows. Keep it private:
+   it is the key to your data.
 
 ### 3. Deploy the script as a web app
 
-1. **Deploy › New deployment › ⚙ › Web app.**
+**If you used way A**, run:
+
+```bash
+npm run script:deploy
+```
+
+It prints the web app URL, and it keeps the same URL every time you run it again.
+
+**By hand:**
+1. In the Apps Script editor, open **Deploy › New deployment › ⚙ › Web app**.
 2. Set **Execute as: Me** and **Who has access: Anyone**. "Anyone" is safe because every request
    without the secret is refused.
 3. Press **Deploy** and copy the **Web app URL**. It ends in `/exec`.
-
-After you change any `.gs` file later, go to **Deploy › Manage deployments › ✏ › Version: New
-version › Deploy**. The URL stays the same.
+4. After you change any `.gs` file later, go to **Deploy › Manage deployments › ✏ › Version: New
+   version › Deploy**. The URL stays the same.
 
 ### 4. Create the Google sign-in client
 
@@ -182,7 +213,9 @@ The setup wizard:
 2. asks for a site name, the client ID, your email domain and the course code, and saves them in
    `wrangler.toml`;
 3. asks for the web app URL and the API secret (the secret is typed hidden);
-4. deploys the Worker and stores three secrets with Cloudflare: the URL, the API secret, and a
+4. offers to turn on **fast pages**, creating a free Cloudflare KV store for them (see [Faster
+   pages](#faster-pages));
+5. deploys the Worker and stores three secrets with Cloudflare: the URL, the API secret, and a
    session key it generates.
 
 Nothing secret is written to disk. The wizard prints the site's address, for example
@@ -219,13 +252,91 @@ Share `https://<your-site>/` with your students. **Share portal** prints a QR po
 ### Updating later
 
 ```bash
-git pull
-npm run deploy                 # pages and Worker
+npm run update
 ```
 
-If anything in `apps-script/` changed, paste the new files into the editor and deploy a new
-version (step 3). Your course details, roll list and settings are kept in the sheet and script
-properties, so updating never resets them.
+This pulls the latest code, runs the checks and deploys the portal. If you set up the script with
+way A, it also pushes the new script and updates the web app in place. Otherwise, paste the changed
+`.gs` files into the editor and deploy a new version.
+
+**Admin › Health** shows an **Updates** line when GitHub has a newer version. Your course details,
+roll list and settings are kept in the sheet and script properties, so updating never resets them.
+
+---
+
+## Working with your sheets
+
+**The Course Portal menu** in the course sheet lets you work without opening the Apps Script
+editor. It offers:
+- *Set up this sheet*
+- *Generate API secret…*
+- *Check class register* and *Check grade sheet*, which report counts only
+- *Add missing students to register and grade sheet*
+- *Refresh the portal now*
+- *Open the admin page*
+
+**Start from sheets the portal already understands.** Admin › Course details › *Create the
+sheets* builds both sheets from the roll list, so there is never a format mismatch:
+- **The class register:** one tab per batch, a column for every class day from your timetable
+  (holidays left out), the date above each column, Y / N / L / E / N/A dropdowns, colours and a %
+  formula.
+- **The grade sheet:** one column per quiz, assignment, Minor and Major, plus a Total worked out
+  with your weighting.
+
+Both are created in your Drive, linked automatically, and can be shared with the other admins.
+
+**Use the department's own sheets.** Paste a link and press **Test**. The page shows what it read,
+for example *"English: 210 students, 39 classes, 36 held (last C36, 23/11), 2 not on the roll list"*.
+If the sheet uses its own headings (*Enrolment No*, *Lecture 1*, …), open *My sheets use their own
+column headings*, type the roll-number heading and one example class heading, then test again.
+Every heading of the same shape is then read as a class, in order. Nothing in the department's sheet
+needs renaming.
+
+**Keep the sheets in step with the roll list.** *Keep them in step* (or the menu item) appends
+students who joined late to their batch's register tab and to the grade sheet. Existing rows are
+never changed. Health lists any mismatch that remains.
+
+**Changes show up immediately.** An edit trigger on the register and the grade sheet tells the
+portal that something changed, so a corrected mark or attendance entry appears on the student's next
+page load. Course details shows who made the last change and where.
+
+**Google Classroom.**
+- **Roll list:** Admin › Students › *Import from Google Classroom* lists your courses and brings
+  the class in. The roll number is taken from each student's email.
+- **Grades:** choose a Classroom assignment and a grade-sheet column, and *Copy grades* fills the
+  empty cells with the grades assigned in Classroom. A mark already in the sheet is never
+  overwritten.
+- **Permission:** this needs the Classroom permission in `appsscript.json`. Ways A and B include it;
+  done by hand, add **Services ＋ › Google Classroom API**.
+
+**The seating dashboard.** The
+[seating dashboard](https://github.com/kkreboot/course-attendance-dashboard) can publish classroom
+and exam seating to the portal:
+1. On the portal, go to Admin › Settings › *Seating dashboard* and make a token.
+2. On the dashboard's **Publish to portal** page, paste the portal address and the token.
+
+No Google service account is needed. Any program can do the same: `POST /api/publish/seating` with
+`Authorization: Bearer <token>` and `{ "kind": "classroom" | "exam", "exam": "…", "when": "…",
+"rows": [{ "roll", "name", "room", "block", "seat" }] }`.
+
+### Faster pages
+
+Every student request normally goes through Apps Script, which takes 1–3 seconds. With fast pages
+on, the sheet builds every student's marks and attendance pages whenever something has changed (at
+most every 15 minutes, or at once with *Refresh the portal now*) and sends them to Cloudflare KV.
+Student pages then load from Cloudflare in a few milliseconds.
+
+Each snapshot carries the version of the data it was built from. The Worker serves it only while
+that version is still current, and asks Apps Script directly otherwise, so a student never sees a
+stale mark.
+
+`npm run setup` offers to turn it on. To do it by hand:
+1. Run `npx wrangler kv namespace create course-portal-snap`.
+2. Put the id it prints in the `[[kv_namespaces]]` block of `wrangler.toml`, with `binding =
+   "SNAP"`.
+3. Run `npm run deploy`, and set the **Portal address** on Course details.
+
+It stays within the free plan's daily writes: at most 40 snapshots a day, 9 writes each.
 
 ---
 
@@ -304,6 +415,9 @@ department already maintains them.
 | "No "Grades" tab" | Paste the grade sheet link in Course details, or name the tab as in **Grade tab** |
 | "Not on the staff list" on `/ta` | Add the email to the Staff tab, then sign out and in |
 | Admin page says "Only course admins" | Add them under Settings › Who can open this page, or run `setup()` again with `SETUP.FIRST_ADMIN` set |
+| "Turn on the Google Classroom API" | Add **Services ＋ › Google Classroom API** in the editor (or paste `appsscript.json`), then deploy a new version |
+| `npm run script:create` says the API is off | Turn on the Apps Script API at https://script.google.com/home/usersettings and run it again |
+| Test says "Nothing recognised" | Name the sheet's own headings under *My sheets use their own column headings* |
 
 `https://<your-site>/api/health` checks everything without revealing any value; sign in as an admin
 to see each line. For anything else, watch the Worker's log while you reproduce the problem:
@@ -337,7 +451,7 @@ See [SECURITY.md](SECURITY.md). In short:
 ```bash
 npm run demo     # pages on localhost with sample data
 npm test         # Apps Script (in a Node sandbox) and Worker tests
-npm run check    # syntax of every file, wrangler.toml, no real data in the repo
+npm run check    # syntax of every file, wrangler.toml, versions agree, no real data in the repo
 npm run dev      # the Worker locally (wrangler dev); needs .dev.vars with the three secrets
 ```
 

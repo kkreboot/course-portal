@@ -87,6 +87,7 @@ function installTriggers() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('onQueueEdit').forSpreadsheet(ss_().getId()).onEdit().create();
   ScriptApp.newTrigger('releaseStaleClaims').timeBased().everyHours(1).create();
+  installLinkedTriggers_();
 }
 
 /**
@@ -204,6 +205,8 @@ function buildDashboard_(ss) {
 function onQueueEdit(e) {
   const rng = e.range;
   const sh = rng.getSheet();
+  // The register or grade tabs may live in this same sheet: an edit there must reach the portal at once too.
+  if (sh.getName() !== QUEUE && ((!course_().attendanceSheet && rng.getRow() > 3) || (!course_().gradeSheet && sh.getName() === course_().gradeTab))) onLinkedEdit(e);
   if (sh.getName() !== QUEUE || rng.getRow() < 2 || rng.getNumRows() > 1 || rng.getNumColumns() > 1) return;
   const r = rng.getRow(), col = rng.getColumn();
   const cell = h => sh.getRange(r, C[h]);

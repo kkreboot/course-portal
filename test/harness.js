@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const ROOT = new URL('..', import.meta.url);
-const FILES = ['apps-script/Course.gs', 'apps-script/DoubtDesk.gs', 'apps-script/WebApi.gs'];
+const FILES = ['apps-script/Course.gs', 'apps-script/DoubtDesk.gs', 'apps-script/WebApi.gs', 'apps-script/Sheets.gs'];
 
 /** A1 like "C2:C200" or "A1" → [row, col, rows, cols]. */
 function a1(ref) {
@@ -54,15 +54,18 @@ function makeSheet(name, grid = [], id = 0) {
       return range;
     },
     deleteRows: (r, n) => { data.splice(r - 1, n); },
+    setName: (n) => { name = n; return proxy; },
     _data: () => data,
   };
-  return new Proxy(sheet, { get: (t, k) => (k in t ? t[k] : () => t) });
+  const proxy = new Proxy(sheet, { get: (t, k) => (k in t ? t[k] : () => proxy) });
+  return proxy;
 }
 
 function makeBook(id, tabs = {}) {
   let sheets = Object.entries(tabs).map(([n, g], i) => makeSheet(n, g, i + 1));
   return {
     getId: () => id,
+    getName: () => id,
     getUrl: () => 'https://docs.google.com/spreadsheets/d/' + id + '/edit',
     getSheets: () => sheets,
     getSheetByName: (n) => sheets.find((s) => s.getName() === n) || null,
@@ -81,6 +84,8 @@ export function load({ books = {}, user = 'owner@example.edu' } = {}) {
   const props = {};
   const cache = {};
   const outbox = [];
+  const created = [];
+  const fetched = [];
   const main = makeBook('MAIN_SHEET_ID_0000000000000000');
   const all = { [main.getId()]: main };
   Object.entries(books).forEach(([id, tabs]) => { all[id] = makeBook(id, tabs); });
@@ -88,6 +93,7 @@ export function load({ books = {}, user = 'owner@example.edu' } = {}) {
     console, JSON, Math, Date, Object, Array, String, Number, RegExp, Error, isFinite, isNaN, encodeURIComponent,
     SpreadsheetApp: {
       getActiveSpreadsheet: () => main,
+      create: (name) => { const id = 'NEW_' + Object.keys(all).length + '_000000000000000000000'; const b = makeBook(id, { Sheet1: [] }); b.getName = () => name; all[id] = b; created.push(b); return b; },
       openById: (id) => { if (!all[id]) throw new Error('No spreadsheet ' + id); return all[id]; },
       newDataValidation: () => new Proxy({}, { get: (t, k) => (k === 'build' ? () => ({}) : () => t.self) }),
       newConditionalFormatRule: () => new Proxy({}, { get: (t, k) => (k === 'build' ? () => ({}) : () => t.self) }),
@@ -97,6 +103,7 @@ export function load({ books = {}, user = 'owner@example.edu' } = {}) {
       getProperty: (k) => (k in props ? props[k] : null),
       setProperty: (k, v) => { props[k] = String(v); },
       setProperties: (o) => Object.assign(props, o),
+      deleteProperty: (k) => { delete props[k]; },
     }) },
     CacheService: { getScriptCache: () => ({
       get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; },
@@ -105,12 +112,13 @@ export function load({ books = {}, user = 'owner@example.edu' } = {}) {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       formatDate: (d) => new Date(d).toISOString().slice(0, 16).replace('T', ' '),
-      getUuid: () => 'uuid-' + Math.random().toString(16).slice(2),
+      getUuid: () => [8, 4, 4, 4, 12].map((n) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('')).join('-'),
     },
     MailApp: { sendEmail: (m, subject, body) => outbox.push(typeof m === 'string' ? { to: m, subject, body } : m) },
     Session: { getEffectiveUser: () => ({ getEmail: () => user }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => chain() },
-    DriveApp: { createFolder: () => ({ getId: () => 'folder', addViewers() {} }), getFolderById: () => ({ addViewers() {} }) },
+    DriveApp: { createFolder: () => ({ getId: () => 'folder', addViewers() {} }), getFolderById: () => ({ addViewers() {} }), getFileById: () => ({ addEditors() {} }) },
+    UrlFetchApp: { fetch: (url, opt) => { fetched.push({ url, opt }); return { getResponseCode: () => 200, getContentText: () => '{}' }; } },
     ContentService: { createTextOutput: (s) => ({ setMimeType: () => s }), MimeType: { JSON: 'json' } },
     Logger: { log() {} },
   };
@@ -119,14 +127,14 @@ export function load({ books = {}, user = 'owner@example.edu' } = {}) {
   vm.createContext(sandbox);
   const src = FILES.map((f) => readFileSync(new URL(f, ROOT), 'utf8')).join('\n;\n');
   // Top-level const/let stay inside the script scope; expose what the tests call.
-  vm.runInContext(src + '\n;globalThis.__api = { doPost, setup, generateApiSecret, course_, roster_, rollOf_, emailOf_, actorRoll_, attendanceFor_, publicCourse_, owners_, ss_ };', sandbox);
+  vm.runInContext(src + '\n;globalThis.__api = { doPost, setup, pushSnapshot, onLinkedEdit, dataVer_, parseRegister_, generateApiSecret, course_, roster_, rollOf_, emailOf_, actorRoll_, attendanceFor_, publicCourse_, owners_, ss_ };', sandbox);
   const api = sandbox.__api;
   /** Calls an action the way the Worker does, returning { ok, data | status, error }. */
   const call = (action, actor, payload = {}) => {
     const out = api.doPost({ postData: { contents: JSON.stringify({ secret: props.API_SECRET, action, actor, payload }) } });
     return JSON.parse(out);
   };
-  return { api, call, props, cache, outbox, main, books: all, sandbox };
+  return { api, call, props, cache, outbox, main, books: all, sandbox, created, fetched };
 }
 
 function chain() {

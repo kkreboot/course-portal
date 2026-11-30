@@ -1100,3 +1100,16 @@ body.portal-closed .tabs, body.portal-closed #deregBar { display: none !importan
 .row4 label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
 @media (max-width: 640px) { .row4 { grid-template-columns: 1fr 1fr; } }
 .panel-title.sm { font-size: 1rem; margin: 1.4rem 0 .4rem; }
+
+/* Course details: sheet links, tests and tools */
+.link-row { display: flex; gap: 8px; align-items: center; }
+.link-row input { flex: 1; }
+.inspect { margin-top: 8px; }
+.inspect ul { margin: .4rem 0 .2rem 1.1rem; padding: 0; }
+.banner.ok { border-left: 4px solid #1e8e3e; }
+.banner.warn { border-left: 4px solid #f2a600; }
+.warn-t { color: #b06000; font-weight: 600; }
+details.more { margin: .8rem 0; padding: .6rem .8rem; border: 1px solid var(--line, #e3e6ee); border-radius: 10px; }
+details.more > summary { cursor: pointer; font-weight: 600; }
+#sheetTools .card { margin-top: 16px; }
+.inspect .banner, #mkOut .banner, #stuPreview .banner, #tokenOut .banner { display: block; }

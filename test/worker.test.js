@@ -13,6 +13,7 @@ let calls = [];
 let answers = {};
 
 beforeEach(() => {
+  _test.reset();
   calls = [];
   answers = {
     settings: { submissionsClose: '', modules: ['Module 1'], resolvedVia: [], course: { code: 'PHY101', timezone: 'Europe/London', domain: 'example.edu' } },
@@ -100,4 +101,46 @@ test('health fails when the roll list is empty', async () => {
   const r = await hit('/api/health', { session: { email: 'owner@example.edu', admin: true } });
   assert.equal(r.status, 503);
   assert.equal(r.data.checks.find((c) => c.name === 'Roll list').ok, false);
+});
+
+function kv() {
+  const m = new Map();
+  return { m, put: async (k, v) => { m.set(k, v); }, get: async (k, type) => (m.has(k) ? (type === 'json' ? JSON.parse(m.get(k)) : m.get(k)) : null) };
+}
+
+async function snapshot(env, ver, students) {
+  const shards = Array.from({ length: 8 }, () => ({}));
+  const shardOf = (r) => { let h = 0; for (let i = 0; i < r.length; i++) h = (h * 31 + r.charCodeAt(i)) >>> 0; return h % 8; };
+  Object.entries(students).forEach(([r, v]) => { shards[shardOf(r)][r] = v; });
+  return worker.fetch(new Request(ORIGIN + '/api/snapshot', { method: 'POST', headers: { 'X-Portal-Secret': ENV.API_SECRET, 'Content-Type': 'application/json' }, body: JSON.stringify({ ver, shards }) }), env, { waitUntil() {} });
+}
+
+test('snapshots: stored with the secret, served while current, ignored once the data version moves on', async () => {
+  const env = { ...ENV, SNAP: kv() };
+  const bad = await worker.fetch(new Request(ORIGIN + '/api/snapshot', { method: 'POST', headers: { 'X-Portal-Secret': 'wrong' }, body: '{}' }), env, { waitUntil() {} });
+  assert.equal(bad.status, 401);
+  answers.settings.dataVer = 'v1';
+  answers.marks = { found: true, from: 'apps-script' };
+  assert.equal((await snapshot(env, 'v1', { B26XX9001: { marks: { found: true, from: 'snapshot' }, attendance: null } })).status, 200);
+  const session = { email: 'b26xx9001@example.edu', roll: 'B26XX9001' };
+  const req = async () => { const c = await cookie(session); return worker.fetch(new Request(ORIGIN + '/api/marks', { headers: { Cookie: c } }), env, { waitUntil() {} }).then((r) => r.json()); };
+  _test.reset();
+  assert.equal((await req()).from, 'snapshot', 'current snapshot: served from Cloudflare');
+  assert.ok(!calls.some((c) => c.action === 'marks'), 'Apps Script not asked');
+  answers.settings.dataVer = 'v2';
+  _test.reset();
+  assert.equal((await req()).from, 'apps-script', 'data changed since the snapshot: asked live');
+});
+
+test('the dashboard publishes with a bearer token, without a browser session or origin', async () => {
+  answers.publishByToken = { published: 2, kind: 'classroom' };
+  const res = await worker.fetch(new Request(ORIGIN + '/api/publish/seating', {
+    method: 'POST', headers: { Authorization: 'Bearer cpt_abc', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'classroom', rows: [{ roll: 'A' }, { roll: 'B' }] }),
+  }), ENV, { waitUntil() {} });
+  assert.equal(res.status, 200);
+  const sent = calls.find((c) => c.action === 'publishByToken');
+  assert.equal(sent.payload.token, 'cpt_abc');
+  assert.equal(sent.payload.rows.length, 2);
+  const none = await worker.fetch(new Request(ORIGIN + '/api/publish/seating', { method: 'POST', body: '{}' }), ENV, { waitUntil() {} });
+  assert.equal(none.status, 401);
 });

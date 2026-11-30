@@ -72,6 +72,7 @@
     $('#marksRefresh').addEventListener('click', refreshMarks);
     loadEvents();
     $('#eventsForm').addEventListener('submit', saveEvents);
+    AdminSetup.openToken();
     $('#noClose').addEventListener('change', syncClose);
     $('#reset').addEventListener('click', () => fill(saved));
     $('#form').addEventListener('submit', save);

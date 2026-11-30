@@ -135,6 +135,21 @@
     '/api/admin/students': (b) => (b.dryRun ? { count: b.rows.length, added: 0, removed: 0, duplicates: [], removedRolls: [] } : { count: b.rows.length }),
     '/api/settings': (b) => { S.settings = Object.assign({}, SETTINGS, b); save(); Object.assign(SETTINGS, S.settings); return GET['/api/settings'](); },
   };
+  Object.assign(POST, {
+    '/api/admin/sheets/inspect': (b) => (b.kind === 'grades'
+      ? { kind: 'grades', title: 'DEMO101 Grade sheet', tabs: [{ name: 'Grades', students: students.length, notOnRoll: 0, columns: LABELS.map((l, i) => ({ label: l, max: MAX[i], total: false })).concat([{ label: 'Total', max: 100, total: true }]) }], preview: [] }
+      : { kind: 'register', title: 'DEMO101 Class register', tabs: ['English', 'Hindi'].map((b2) => ({ name: b2, students: students.filter((s) => s.batch === b2).length, classes: 39, held: HELD, last: 'C36 (' + dates[HELD - 1] + ')', combined: false, notOnRoll: 0 })), preview: [], missing: 0 }),
+    '/api/admin/sheets/create-register': () => ({ url: '#demo', tabs: [{ name: 'English', students: students.filter((s) => s.batch === 'English').length }, { name: 'Hindi', students: students.filter((s) => s.batch === 'Hindi').length }], classes: 39, shared: 1 }),
+    '/api/admin/sheets/create-grades': () => ({ url: '#demo', students: students.length, columns: LABELS.map((l, i) => l + ' (/' + MAX[i] + ')'), shared: 1 }),
+    '/api/admin/sheets/sync': (b) => ({ added: 0, byTab: [], rolls: [] }),
+    '/api/admin/classroom/courses': () => ({ courses: [{ id: 'demo', name: 'DEMO101 Demo Course', section: '2026-27' }] }),
+    '/api/admin/classroom/roster': () => ({ rows: students.map((s) => ({ roll: s.roll, name: s.name, batch: '', email: '', ok: true })), unmatched: 0 }),
+    '/api/admin/classroom/work': () => ({ work: [{ id: 'a1', title: 'Assignment 1', maxPoints: 10 }] }),
+    '/api/admin/classroom/grades': (b) => ({ graded: students.length, filled: 0, kept: students.length, notInSheet: 0 }),
+    '/api/admin/publish-token': (b) => (b.action === 'create' ? { token: 'cpt_demo_token_not_real', createdAt: now() } : { exists: b.action !== 'revoke', createdAt: '2026-08-01T10:00:00Z' }),
+    '/api/admin/snapshot': () => ({ result: 'Demo: nothing is sent anywhere.' }),
+  });
+  GET['/api/admin/last-edit'] = () => ({ edit: { sheet: 'class register', tab: 'English', cell: 'AN14', by: 'ta01@example.edu', at: now() } });
   const LIST = /\/(notices|dereg|audit|ta-duty|events|evaluators|at-risk)$/;
 
   window.fetch = async function (input, opts) {

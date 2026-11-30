@@ -9,6 +9,8 @@
  * Secrets (wrangler secret put): APPS_SCRIPT_URL, API_SECRET, SESSION_SECRET
  */
 
+export const PORTAL_VERSION = '1.1.0'; // compared with version.json on GitHub by Admin › Health
+const REPO_VERSION_URL = 'https://raw.githubusercontent.com/kkreboot/course-portal/main/version.json';
 const COOKIE = 'dd_session';
 const SESSION_HOURS = 12;
 const MAX_BODY = 24 * 1024 * 1024; // photos arrive as base64 JSON
@@ -82,6 +84,14 @@ const VIEW_AS_PATHS = new Set(['/api/view-as', '/api/my-status', '/api/my', '/ap
 async function route(req, env, url, ctx) {
   const path = url.pathname;
   const method = req.method;
+  // Machine-to-machine routes, authorised by a secret or token rather than a browser session.
+  if (path === '/api/snapshot' && method === 'POST') return storeSnapshot(req, env);
+  if (path === '/api/publish/seating' && method === 'POST') {
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    if (!token) throw new HttpError(401, 'Send the publishing token as "Authorization: Bearer <token>".');
+    const body = await readJson(req, 2 * 1024 * 1024);
+    return json(await gas(env, 'publishByToken', 'dashboard@token.invalid', { token, kind: body.kind, exam: body.exam, when: body.when, rows: body.rows }));
+  }
   if (method === 'POST') checkOrigin(req, url);
 
   if (path === '/api/config' && method === 'GET') {
@@ -161,7 +171,10 @@ async function route(req, env, url, ctx) {
   }
   if (path === '/api/my' && method === 'GET') return json(await gas(env, 'my', s.email));
   // The register is looked up by the signed-in email's roll number, so a student only ever gets their own row.
-  if (path === '/api/attendance' && method === 'GET') return json(await gas(env, 'attendance', s.email));
+  if (path === '/api/attendance' && method === 'GET') {
+    const snap = await fromSnapshot(env, ctx, s, 'attendance');
+    return json(snap || await gas(env, 'attendance', s.email));
+  }
   if (path === '/api/my-duty' && method === 'GET') {
     requireStaff(s);
     return json(await gas(env, 'myDuty', s.email));
@@ -184,7 +197,10 @@ async function route(req, env, url, ctx) {
     const body = await readJson(req, 8 * 1024);
     return json(await gas(env, 'markQuery', s.email, { label: body.label, comment: body.comment }));
   }
-  if (path === '/api/marks' && method === 'GET') return json(await gas(env, 'marks', s.email));
+  if (path === '/api/marks' && method === 'GET') {
+    const snap = await fromSnapshot(env, ctx, s, 'marks');
+    return json(snap || await gas(env, 'marks', s.email));
+  }
   if (path === '/api/seat' && method === 'GET') return json(await gas(env, 'seat', s.email));
   if (path.startsWith('/api/admin/')) {
     // Viewers read; only admins change anything. Apps Script checks the same again by address.
@@ -250,6 +266,21 @@ async function route(req, env, url, ctx) {
       const body = await readJson(req, 2 * 1024 * 1024);
       return json(await gas(env, 'saveStudents', s.email, { rows: body.rows, dryRun: !!body.dryRun }));
     }
+    // Sheets: check a link, create the register or grade sheet, add missing students, Classroom, dashboard token.
+    const ADMIN_POSTS = {
+      '/api/admin/sheets/inspect': 'inspectSheet', '/api/admin/sheets/create-register': 'createRegister',
+      '/api/admin/sheets/create-grades': 'createGradeSheet', '/api/admin/sheets/sync': 'syncRoster',
+      '/api/admin/classroom/courses': 'classroomCourses', '/api/admin/classroom/roster': 'classroomRoster',
+      '/api/admin/classroom/work': 'classroomWork', '/api/admin/classroom/grades': 'classroomGrades',
+      '/api/admin/publish-token': 'publishToken', '/api/admin/snapshot': 'snapshotNow',
+    };
+    if (ADMIN_POSTS[path] && method === 'POST') {
+      const body = await readJson(req, 64 * 1024);
+      const out = await gas(env, ADMIN_POSTS[path], s.email, body);
+      if (/create-|sync|classroom\/grades/.test(path)) settingsCache = { data: null, at: 0 };
+      return json(out);
+    }
+    if (path === '/api/admin/last-edit' && method === 'GET') return json({ edit: await gas(env, 'lastEdit', s.email) });
     if (path === '/api/admin/audit' && method === 'GET') return json({ items: await gas(env, 'audit', s.email) });
     if (path === '/api/admin/audit/clear' && method === 'POST') return json({ items: await gas(env, 'clearAudit', s.email) });
     if (path === '/api/admin/access' && method === 'GET') return json(await gas(env, 'access', s.email));
@@ -395,6 +426,16 @@ async function health(env) {
     }
   } else add('Apps Script', false, 'not checked: fix APPS_SCRIPT_URL and API_SECRET first');
 
+  add('Fast pages (KV snapshot)', true, env.SNAP ? 'on: student pages load from Cloudflare' : 'off: optional, see README "Faster pages"');
+  const latest = await latestVersion();
+  const scriptVer = (checks.find((c) => c.name === 'Apps Script') || {}).detail || '';
+  if (latest) {
+    const behind = [];
+    if (latest.portal && latest.portal !== PORTAL_VERSION) behind.push(`portal ${PORTAL_VERSION} → ${latest.portal} (npm run update)`);
+    const m = scriptVer.match(/version (\d+)/);
+    if (latest.appsScript && m && Number(m[1]) < latest.appsScript) behind.push(`Apps Script ${m[1]} → ${latest.appsScript} (paste the new .gs files, deploy a new version)`);
+    add('Updates', true, behind.length ? 'update available: ' + behind.join('; ') : `up to date (portal ${PORTAL_VERSION})`);
+  }
   const ok = checks.every((c) => c.ok);
   return json({ ok, checks }, ok ? 200 : 503);
 }
@@ -422,6 +463,77 @@ async function pingAppsScript(env, scriptUrl) {
   if (out.status === 401) return [false, 'rejected API_SECRET: Worker value differs from Script Properties'];
   if (/Unknown action/.test(out.error || '')) return [false, 'reachable, but running an old WebApi.gs: deploy a new version'];
   return [false, 'error: ' + String(out.error || 'unknown').slice(0, 200)];
+}
+
+let versionCache = { data: null, until: 0 };
+/** version.json from GitHub, at most every six hours; null when unreachable (never fails the health check). */
+async function latestVersion() {
+  if (Date.now() < versionCache.until) return versionCache.data;
+  let data = null;
+  try {
+    const r = await fetch(REPO_VERSION_URL, { cf: { cacheTtl: 21600 } });
+    if (r.ok) data = await r.json();
+  } catch { /* offline */ }
+  versionCache = { data, until: Date.now() + 6 * 3600 * 1000 };
+  return data;
+}
+
+// ───────────────────────────── SNAPSHOTS ─────────────────────────────
+/*
+ * Apps Script pushes every student's marks and attendance pages here (pushSnapshot in Sheets.gs),
+ * split into shards in the SNAP KV namespace. A student's page is served from it only while its data
+ * version matches the sheet's current one (from the settings), so a stale copy is never shown.
+ */
+const SNAP_SHARDS = 8;
+const snapMemo = { meta: null, metaAt: 0, shards: {} };
+function shardOf(roll) { let h = 0; for (let i = 0; i < roll.length; i++) h = (h * 31 + roll.charCodeAt(i)) >>> 0; return h % SNAP_SHARDS; }
+
+async function storeSnapshot(req, env) {
+  if (!env.SNAP) throw new HttpError(501, 'No KV namespace bound as SNAP: snapshots are off.');
+  const given = req.headers.get('X-Portal-Secret') || '';
+  if (!env.API_SECRET || !(await sameSecret(given, env.API_SECRET))) throw new HttpError(401, 'Bad secret.');
+  const body = await readJson(req, 20 * 1024 * 1024);
+  if (!body.ver || !Array.isArray(body.shards) || body.shards.length !== SNAP_SHARDS) throw new HttpError(400, 'Bad snapshot.');
+  await Promise.all(body.shards.map((sh, i) => env.SNAP.put('snap:' + i, JSON.stringify({ ver: body.ver, students: sh }))));
+  await env.SNAP.put('snap:meta', JSON.stringify({ ver: String(body.ver), at: body.at || new Date().toISOString() }));
+  snapMemo.meta = null;
+  snapMemo.shards = {};
+  return json({ ok: true });
+}
+
+async function sameSecret(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let d = 0;
+  for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i];
+  return d === 0;
+}
+
+/** The student's page from the snapshot, or null (no KV, stale, or not in it): the caller then asks Apps Script. */
+async function fromSnapshot(env, ctx, s, kind) {
+  if (!env.SNAP || !s.roll || isStaff(s) || s.admin || s.viewer) return null;
+  try {
+    const cfg = await getSettings(env, ctx, false);
+    if (!cfg || !cfg.dataVer) return null;
+    if (!snapMemo.meta || Date.now() - snapMemo.metaAt > 30000) {
+      snapMemo.meta = await env.SNAP.get('snap:meta', 'json');
+      snapMemo.metaAt = Date.now();
+    }
+    if (!snapMemo.meta || snapMemo.meta.ver !== String(cfg.dataVer)) return null;
+    const i = shardOf(s.roll);
+    let shard = snapMemo.shards[i];
+    if (!shard || shard.ver !== snapMemo.meta.ver) {
+      shard = await env.SNAP.get('snap:' + i, 'json');
+      if (!shard || shard.ver !== snapMemo.meta.ver) return null;
+      snapMemo.shards[i] = shard;
+    }
+    const entry = shard.students && shard.students[s.roll];
+    return entry && entry[kind] ? entry[kind] : null;
+  } catch (e) {
+    console.error('snapshot read failed:', e && e.message);
+    return null;
+  }
 }
 
 function publicSession(s) {
@@ -652,4 +764,7 @@ function bytesToB64url(bytes) {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export const _test = { verifyGoogleIdToken, signSession, readSession, setCerts: (keys) => { certCache = { keys, until: Date.now() + 3.6e6 }; } };
+export const _test = {
+  verifyGoogleIdToken, signSession, readSession, setCerts: (keys) => { certCache = { keys, until: Date.now() + 3.6e6 }; },
+  reset: () => { settingsCache = { data: null, at: 0 }; snapMemo.meta = null; snapMemo.shards = {}; },
+};

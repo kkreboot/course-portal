@@ -23,7 +23,7 @@ const API = {
   ALLOWED_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
   QUEUE_LIMIT: 600,                // most recent rows sent to the TA dashboard
   ANSWERED_LIMIT: 300,             // answered doubts shown to students for searching
-  VERSION: 40,                      // reported to the Worker's /api/health
+  VERSION: 41,                      // reported to the Worker's /api/health
 };
 
 
@@ -32,6 +32,7 @@ function generateApiSecret() {
   const secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty('API_SECRET', secret);
   Logger.log('API_SECRET = ' + secret);
+  return secret;
 }
 
 function doGet() {
@@ -46,15 +47,20 @@ function doPost(e) {
     if (!secret || req.secret !== secret) throw apiErr_(401, 'Unauthorized');
     const actor = String(req.actor || '').trim().toLowerCase();
     if (!actor || actor.indexOf('@') < 0) throw apiErr_(400, 'Missing user.');
-    const handler = HANDLERS_[req.action];
+    const handler = HANDLERS_[req.action] || extraHandlers_()[req.action];
     if (!handler) throw apiErr_(400, 'Unknown action: ' + req.action);
     out = { ok: true, data: handler(actor, req.payload || {}) };
+    if (TOUCHES_.indexOf(req.action) >= 0) touchData_(); // what students see has changed: drop cached copies and snapshots
   } catch (err) {
     out = { ok: false, status: err.status || 500, error: String((err && err.message) || err) };
     if (!err.status) console.error(err && err.stack ? err.stack : err);
   }
   return json_(out);
 }
+
+// Actions after which a student's marks or attendance page may read differently.
+const TOUCHES_ = ['markQuery', 'resolveMarkQuery', 'saveSettings', 'deregister', 'reregister', 'saveMarksRelease', 'refreshMarks',
+  'saveCourse', 'saveStudents', 'publishSeating', 'moveStudent', 'syncRoster', 'classroomGrades'];
 
 const HANDLERS_ = {
   role: apiRole_,
@@ -118,10 +124,6 @@ const HANDLERS_ = {
   evaluators: apiEvaluators_,
   saveEvaluators: apiSaveEvaluators_,
   refreshMarks: apiRefreshMarks_,
-  course: apiCourse_,
-  saveCourse: apiSaveCourse_,
-  students: apiStudents_,
-  saveStudents: apiSaveStudents_,
 };
 
 // ───────────────────────────── STUDENT ACTIONS ─────────────────────────────
@@ -368,20 +370,28 @@ function apiEdit_(actor, p) {
 function apiAttendance_(actor) {
   const roll = actorRoll_(actor);
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('att_' + roll);
+  const key = 'att_' + dataVer_() + '_' + roll;
+  const hit = cache.get(key);
   if (hit) return JSON.parse(hit);
   const out = attendanceFor_(roll);
-  try { cache.put('att_' + roll, JSON.stringify(out), 300); } catch (err) { /* too big to cache: fine */ }
+  try { cache.put(key, JSON.stringify(out), 300); } catch (err) { /* too big to cache: fine */ }
   return out;
 }
 
-function attendanceFor_(roll) {
+let registerMemo_ = null; // the register's tabs, read once per execution
+function registerTabs_() {
+  if (registerMemo_) return registerMemo_;
   const book = attendanceBook_();
-  const tabs = [book.getSheetByName(course_().attendanceTab)].concat(book.getSheets()).filter(Boolean);
+  const pref = book.getSheetByName(course_().attendanceTab);
+  const tabs = (pref ? [pref] : []).concat(book.getSheets().filter(sh => sh !== pref));
+  registerMemo_ = tabs.map(sh => { const grid = sh.getDataRange().getDisplayValues(); return { sh: sh, grid: grid, reg: parseRegister_(grid) }; });
+  return registerMemo_;
+}
+
+function attendanceFor_(roll) {
   const threshold = CONFIG.ATTENDANCE_THRESHOLD;
-  for (const sh of tabs) {
-    const grid = sh.getDataRange().getDisplayValues();
-    const reg = parseRegister_(grid);
+  for (const tab of registerTabs_()) {
+    const sh = tab.sh, grid = tab.grid, reg = tab.reg;
     if (!reg) continue;
     const row = grid.slice(reg.header + 1).find(r => String(r[reg.rollCol]).trim().toUpperCase() === roll);
     if (!row) continue;
@@ -425,32 +435,40 @@ function attendanceFor_(roll) {
 /** Run from the editor to check the register is readable. Logs counts only, never a student's marks. */
 function checkAttendanceRegister() {
   const book = attendanceBook_();
-  book.getSheets().forEach(sh => {
+  const lines = book.getSheets().map(sh => {
     const grid = sh.getDataRange().getDisplayValues();
     const reg = parseRegister_(grid);
-    if (!reg) { Logger.log(sh.getName() + ': not a register tab'); return; }
+    if (!reg) return sh.getName() + ': not a register tab';
     const students = grid.slice(reg.header + 1).filter(r => rollRe_().test(String(r[reg.rollCol]).trim())).length;
     const held = reg.sessions.filter(x => x.held);
-    Logger.log(sh.getName() + ': ' + students + ' students, ' + reg.sessions.length + ' class columns, ' + held.length +
+    return sh.getName() + ': ' + students + ' students, ' + reg.sessions.length + ' class columns, ' + held.length +
       ' held' + (held.length ? ', last held ' + held[held.length - 1].label + ' on ' + held[held.length - 1].date : '') +
-      (reg.batchCol >= 0 ? ', has a Batch column' : ''));
+      (reg.batchCol >= 0 ? ', has a Batch column' : '');
   });
+  const text = lines.join('\n') || 'No tabs.';
+  Logger.log(text);
+  return text;
 }
 
 /** Locates the header row and the class columns of a register tab, or null if it is not one. */
 function parseRegister_(grid) {
-  const header = grid.findIndex(r => r.some(c => /^roll\s*number$/i.test(String(c).trim())));
+  // Headings come from Settings › Course (registerRoll, registerClass) when a register uses its own names.
+  const rollRe = headingRe_(course_().registerRoll, /^roll\s*number$/i);
+  const classRe = headingRe_(course_().registerClass, /^C\d+$/i);
+  const header = grid.findIndex(r => r.some(c => rollRe.test(String(c).trim())));
   if (header < 0) return null;
   const h = grid[header].map(c => String(c).trim());
   const find = re => h.findIndex(c => re.test(c));
-  const rollCol = find(/^roll\s*number$/i);
+  const rollCol = find(rollRe);
   const dates = header > 0 ? grid[header - 1] : [];
   const body = grid.slice(header + 1);
   const sessions = [];
   h.forEach((c, col) => {
-    if (!/^C\d+$/i.test(c)) return;
+    if (!classRe.test(c)) return;
     const held = body.some(r => /^(Y|N|E|L)$/i.test(String(r[col]).trim()));
-    sessions.push({ col: col, label: c.toUpperCase(), date: String(dates[col] || '').trim(), held: held });
+    // Classes are always labelled C1, C2, ... in order, whatever the register calls them.
+    const label = /^C\d+$/i.test(c) ? c.toUpperCase() : 'C' + (sessions.length + 1);
+    sessions.push({ col: col, label: label, date: String(dates[col] || '').trim(), held: held, heading: c });
   });
   if (!sessions.length) return null;
   return { header: header, rollCol: rollCol, nameCol: find(/^name$/i), batchCol: find(/^batch$/i), sessions: sessions };
@@ -667,6 +685,12 @@ function appendRow_(name, head, row) {
 /** Replaces the classroom seating, or one exam's seats (p.kind = 'classroom' | 'exam'). */
 function apiPublishSeating_(actor, p) {
   requireAdmin_(actor);
+  publishSeatingCore_(actor, p);
+  return apiAdminSeating_(actor);
+}
+
+/** Shared by the Admin page and the seating dashboard's token: writes the Seating or Exam seats tab. */
+function publishSeatingCore_(actor, p) {
   const rows = (Array.isArray(p.rows) ? p.rows : []).filter(r => r && rollRe_().test(String(r.roll || '').trim()));
   if (!rows.length) throw apiErr_(400, 'No rows with a valid roll number.');
   if (rows.length > 3000) throw apiErr_(400, 'Too many rows.');
@@ -694,8 +718,8 @@ function apiPublishSeating_(actor, p) {
     lock.releaseLock();
   }
   audit_(actor, p.kind === 'exam' ? 'Exam seats published' : 'Classroom seating published',
-    (p.kind === 'exam' ? clean_(p.exam, 80) + ': ' : '') + rows.length + ' students (upload on the Admin page)');
-  return apiAdminSeating_(actor);
+    (p.kind === 'exam' ? clean_(p.exam, 80) + ': ' : '') + rows.length + ' students' + (actor === 'seating dashboard' ? ' (from the seating dashboard)' : ' (upload on the Admin page)'));
+  return { published: rows.length, kind: p.kind === 'exam' ? 'exam' : 'classroom' };
 }
 
 function apiDeleteExamSeats_(actor, p) {
@@ -1010,7 +1034,13 @@ function apiTaDuty_(actor) {
  */
 // The grade sheet and its tab are set in Settings › Course (gradeBook_ in Course.gs).
 
+let gradeMemo_ = null; // one read of the grade sheet per execution
 function gradeSheet_() {
+  if (gradeMemo_) return gradeMemo_;
+  gradeMemo_ = readGradeSheet_();
+  return gradeMemo_;
+}
+function readGradeSheet_() {
   const book = gradeBook_();
   const sheets = book.getSheets();
   const first = book.getSheetByName(course_().gradeTab);
@@ -1026,10 +1056,11 @@ function gradeSheet_() {
 }
 
 function parseGrades_(grid) {
-  const header = grid.findIndex(r => r.some(c => /^roll\s*(no\.?|number)?$/i.test(String(c).trim())));
+  const rollRe = headingRe_(course_().gradeRoll, /^roll\s*(no\.?|number)?$/i);
+  const header = grid.findIndex(r => r.some(c => rollRe.test(String(c).replace(/\s+/g, ' ').trim())));
   if (header < 0) return null;
   const h = grid[header].map(c => String(c).replace(/\s+/g, ' ').trim());
-  const rollCol = h.findIndex(c => /^roll\s*(no\.?|number)?$/i.test(c));
+  const rollCol = h.findIndex(c => rollRe.test(c));
   const nameCol = h.findIndex(c => /name/i.test(c) && !/faculty/i.test(c));
   const cols = [];
   h.forEach((c, col) => {
@@ -1050,10 +1081,12 @@ function checkGradeSheet() {
   const g = gradeSheet_();
   const cols = gradeColumns_(g);
   const rel = releasedKeys_(cols);
-  Logger.log('Tab "' + g.tab + '": ' + g.rows.length + ' students. Assessments: ' +
+  const text = ('Tab "' + g.tab + '": ' + g.rows.length + ' students. Assessments: ' +
     cols.map(c => c.label + (c.max ? ' /' + c.max : ' (no maximum in heading)') + ': ' + c.entered + ' entered' + (c.total ? ' [total]' : '') +
       (rel.keys.indexOf(c.key) >= 0 ? ' [released]' : ' [not released]')).join('; ') +
     (rel.saved ? '. Release list saved: ' + JSON.stringify((marksRelease_() || {}).keys) : '. No release list saved (everything with marks is shown).'));
+  Logger.log(text);
+  return text;
 }
 
 function marksRelease_() {
@@ -1102,13 +1135,13 @@ function visibleItems_(items) {
   return finalShown_() ? items : items.filter(it => !it.total && !/major/i.test(it.label));
 }
 
-function apiMarks_(actor) {
+function apiMarks_(actor, ctx) {
   const core = marksCore_(actor);
   if (!core.found) return core;
   const out = Object.assign({}, core, { items: visibleItems_(core.items), final: finalShown_(), reportOpen: portalOpts_().portal.report !== false });
   const roll = actorRoll_(actor);
   const latest = {};
-  readTab_(QUERY_TAB_).filter(o => o.Roll === roll).forEach(o => { latest[o.Assessment] = o; }); // last one per assessment wins
+  (ctx && ctx.queries ? ctx.queries : readTab_(QUERY_TAB_).filter(o => o.Roll === roll)).forEach(o => { latest[o.Assessment] = o; }); // last one per assessment wins
   // An unmarked assessment whose exam is already past on the course calendar reads "held on …".
   const today = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
   const events = events_().filter(e => e.date && e.date <= today);
@@ -1160,7 +1193,7 @@ function marksCore_(actor) {
 /** Admin: drop every cached copy of the marks so the next page load reads the grade sheet. */
 function apiRefreshMarks_(actor) {
   requireAdmin_(actor);
-  PropertiesService.getScriptProperties().setProperty('MARKS_VER', Date.now() + '-' + Math.floor(Math.random() * 1e9));
+  bumpMarks_();
   audit_(actor, 'Marks refreshed', 'cached marks cleared; students see the grade sheet as it is now');
   return apiAdminMarks_(actor);
 }
@@ -1182,7 +1215,7 @@ function apiSaveMarksRelease_(actor, p) {
   const keys = (Array.isArray(p.keys) ? p.keys : []).map(String).filter(k => known.indexOf(k) >= 0);
   const props = PropertiesService.getScriptProperties();
   props.setProperty('MARKS_RELEASE', JSON.stringify({ keys: keys, showAverage: p.showAverage !== false }));
-  props.setProperty('MARKS_VER', Date.now() + '-' + Math.floor(Math.random() * 1e9)); // students see the change at once, not after the cache expires
+  bumpMarks_(); // students see the change at once, not after the cache expires
   audit_(actor, 'Marks release changed', (keys.map(k => cols.find(c => c.key === k).label).join(', ') || 'nothing released') +
     (p.showAverage === false ? '; class average hidden' : ''));
   return apiAdminMarks_(actor);
@@ -1492,7 +1525,7 @@ function apiDeregList_(actor) {
 
 function deregChanged_() {
   const props = PropertiesService.getScriptProperties();
-  props.setProperty('MARKS_VER', Date.now() + '-' + Math.floor(Math.random() * 1e9)); // averages change
+  bumpMarks_(); // averages change
   CacheService.getScriptCache().removeAll(['admin_att']);
 }
 
@@ -2091,7 +2124,7 @@ function apiStats_(actor) {
 
 /** Read by the Worker for every visitor: nothing private in here. */
 function apiSettings_() {
-  return withPortalOpts_(settings_());
+  return Object.assign(withPortalOpts_(settings_()), { dataVer: dataVer_() });
 }
 
 /**
