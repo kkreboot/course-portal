@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Course Portal</title>
+  <meta name="description" content="Course portal: marks, attendance, seating, and doubts answered by TAs and faculty.">
+  <meta name="theme-color" content="#1f4e8c">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0,0&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f4e8c'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3E%3F%3C/text%3E%3C/svg%3E">
+</head>
+<body class="portal app-student">
+  <header class="top">
+    <a class="brand" href="/">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v16H5.5A2.5 2.5 0 0 0 3 21.5v-16Zm18 0v16a2.5 2.5 0 0 0-2.5-2.5H13V3h5.5A2.5 2.5 0 0 1 21 5.5Z"/></svg>
+      <span class="titles"><b class="course">Course</b><span>Student Portal</span></span>
+    </a>
+    <div class="spacer"></div>
+    <a class="btn sm" id="taLink" href="/ta" hidden>TA dashboard</a>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <main class="wrap">
+    <div class="banner" id="deadline" role="status" hidden>
+      <span class="icon" aria-hidden="true">📣</span>
+      <div class="msg">
+        <div class="lead" id="deadlineLead"></div>
+        <div class="sub" id="deadlineSub"></div>
+      </div>
+      <div class="countdown" id="countdown" hidden>
+        <div class="cd-label">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Time remaining
+        </div>
+        <div class="cd-boxes" role="timer" aria-live="off">
+          <div><b id="cdD">--</b><span>Days</span></div>
+          <div><b id="cdH">--</b><span>Hours</span></div>
+          <div><b id="cdM">--</b><span>Minutes</span></div>
+          <div><b id="cdS">--</b><span>Seconds</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div class="center" id="loading"><p class="muted">Loading…</p></div>
+
+    <!-- Sign in -->
+    <section class="center" id="signin" hidden>
+      <div class="card signin-card">
+        <h1>Ask a physics doubt</h1>
+        <p class="muted">Only for students on the class roll list. Sign in with your <b class="domain-at">institute</b> Google account. Answers from TAs and faculty come to your institute email and appear here.</p>
+        <div class="gbtn" id="gbtn"></div>
+      </div>
+    </section>
+
+    <!-- App -->
+    <section id="app" hidden>
+      <div class="viewas-bar" id="viewAsBar" hidden>
+        <span><b>Viewing as <span id="viewAsWho"></span></b> · read only, exactly what this student sees. This visit is recorded in Activity.</span>
+        <form id="viewAsForm" class="viewas-form"><input type="text" id="viewAsRoll" placeholder="Another roll number" aria-label="Another roll number"><button class="btn sm" type="submit">Open</button></form>
+        <a class="btn sm" href="/admin">Back to admin</a>
+      </div>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#marks" id="tabMarks">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Marks
+        </a>
+        <a href="#attendance" id="tabAtt">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m8.5 15 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Attendance
+        </a>
+        <a href="#ask" id="tabAsk">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.7" fill="none" stroke="var(--tab-cut)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.2" fill="var(--tab-cut)"/></svg>
+          Ask a doubt
+        </a>
+        <a href="#my" id="tabMy">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1.5M4 12h1.5M4 18h1.5M9 6h11M9 12h11M9 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          My doubts <span id="myCount"></span>
+        </a>
+        <a href="/calendar" class="nav-ext">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Calendar
+        </a>
+      </nav>
+
+      <div class="card empty closed-note" id="offNote" hidden><b>The student portal is closed for now.</b><br>Please check back later.</div>
+      <div class="dereg-bar" id="deregBar" role="alert" hidden>
+        <b>Not counted in grading</b>
+        <span id="deregText"></span>
+      </div>
+
+
+      <div class="note" role="note">
+        <span class="icon" aria-hidden="true">i</span>
+        <span>You can only view <b>your own</b> submitted doubts and their solutions.</span>
+      </div>
+
+      <div class="panels">
+        <!-- Ask -->
+        <div class="panel card" id="viewAsk">
+          <h2 class="panel-title">Ask a doubt</h2>
+          <p class="panel-sub">Submit your question about the course content.</p>
+
+          <div class="success" id="done" hidden>
+            <h3>Doubt submitted ✓</h3>
+            <p>Your doubt ID is <b id="doneId"></b>. You'll get an email when it's answered, and you can track it under <a href="#my">My doubts</a>.</p>
+            <button class="btn" type="button" id="askAnother">Ask another doubt</button>
+          </div>
+
+          <div class="empty" id="closed" hidden>Doubt submission is closed. You can still read your answers under <a href="#my">My doubts</a>.</div>
+
+          <form id="form" novalidate>
+            <div class="row2">
+              <div class="field">
+                <label for="name">Full name</label>
+                <input type="text" id="name" autocomplete="name" maxlength="100" required>
+              </div>
+              <div class="field">
+                <label for="roll">Roll number</label>
+                <input type="text" id="roll" placeholder="B25CS1001" autocapitalize="characters" maxlength="20" required>
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="label" id="mediumLabel">Batch <span class="req" aria-hidden="true">*</span></span>
+              <div class="choices" id="mediums" role="radiogroup" aria-labelledby="mediumLabel"></div>
+            </div>
+
+            <div class="row2">
+              <div class="field">
+                <label for="category">Type of doubt <span class="req" aria-hidden="true">*</span></label>
+                <select id="category" required><option value="">Choose…</option></select>
+              </div>
+              <div class="field" id="moduleField" hidden>
+                <label for="module">Lecture module <span class="req" aria-hidden="true">*</span></label>
+                <select id="module"><option value="">Select the relevant lecture module…</option></select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="doubt">Your doubt</label>
+              <textarea id="doubt" maxlength="5000" placeholder="Write what you tried and where you got stuck…"></textarea>
+              <div class="hint row-hint">
+                <span>Optional if you attach a file. Use the symbol buttons for equations, or paste a screenshot.
+                  <button type="button" class="btn ghost sm" id="previewBtn">Preview</button></span>
+                <span class="count"><span id="draftNote" hidden>Draft saved · </span><span id="doubtCount">0 / 5000</span></span>
+              </div>
+              <div class="preview text" id="preview" hidden></div>
+            </div>
+
+            <div class="field">
+              <label class="drop" for="files">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.4 19a5 5 0 0 1-7.1-7.1l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="drop-text"><b>Attach file</b> <span class="muted">(optional)</span><br>
+                  <span class="small muted">Photos or PDFs, up to 3 files. Tap ✏️ on a photo to circle the step you mean. PDFs up to 4 MB.</span></span>
+              </label>
+              <input type="file" id="files" accept="image/*,application/pdf" multiple hidden>
+              <div class="thumbs" id="thumbs"></div>
+            </div>
+
+            <div class="err" id="formErr" role="alert" hidden></div>
+            <button class="btn primary block" type="submit" id="submitBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+              <span>Submit Doubt</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Attendance (full width on wide screens) -->
+        <div class="panel card att-panel" id="viewAtt" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">My attendance</h2>
+              <p class="panel-sub" id="attSub">From the class register.</p>
+            </div>
+          </div>
+          <div id="seatBox" class="seatbox" hidden></div>
+          <div id="attBody"><p class="muted">Loading…</p></div>
+        </div>
+
+        <div class="panel card att-panel marks-panel" id="viewMarks" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">My marks</h2>
+              <p class="panel-sub" id="marksSub">From the course grade sheet. Only you can see your marks.</p>
+            </div>
+          </div>
+          <div id="marksBody"><div class="m-skel"><div class="sk sk-sum"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div></div></div>
+        </div>
+
+        <!-- My doubts -->
+        <div class="panel card" id="viewMy" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">My doubts <span id="myCount2" class="muted"></span></h2>
+              <p class="panel-sub">View your submitted doubts and solutions.</p>
+            </div>
+            <select id="sort" aria-label="Sort order">
+              <option value="new">Latest first</option>
+              <option value="old">Oldest first</option>
+            </select>
+          </div>
+          <div id="myList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/common.js"></script>
+  <script src="/student.js"></script>
+</body>
+</html>

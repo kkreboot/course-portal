@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Course Portal — TA</title>
+  <meta name="theme-color" content="#1f4e8c">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0,0&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f4e8c'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3E%3F%3C/text%3E%3C/svg%3E">
+</head>
+<body class="portal ta app-ta">
+  <header class="top">
+    <a class="brand" href="/ta">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v16H5.5A2.5 2.5 0 0 0 3 21.5v-16Zm18 0v16a2.5 2.5 0 0 0-2.5-2.5H13V3h5.5A2.5 2.5 0 0 1 21 5.5Z"/></svg>
+      <span class="titles"><b class="course">Course</b><span>TA Dashboard</span></span>
+    </a>
+    <div class="spacer"></div>
+    <span class="small muted" id="synced"></span>
+    <a class="btn sm rail-fallback hide-sm" href="/calendar">Calendar</a>
+    <a class="btn sm rail-fallback js-stats" href="/stats" hidden>Stats</a>
+    <a class="btn sm rail-fallback js-admin" href="/admin" hidden>Admin</a>
+    <button class="btn sm" type="button" id="refresh">Refresh</button>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <main class="wrap wide">
+    <div class="banner" id="deadline" role="status" hidden>
+      <span class="icon" aria-hidden="true">📣</span>
+      <div class="msg">
+        <div class="lead" id="deadlineLead"></div>
+        <div class="sub" id="deadlineSub"></div>
+      </div>
+    </div>
+    <div class="center" id="loading"><p class="muted">Loading…</p></div>
+
+    <section class="center" id="signin" hidden>
+      <div class="card signin-card">
+        <h1>TA &amp; faculty sign in</h1>
+        <p class="muted">Use your <b class="domain-at">institute</b> account. Only people listed in the Staff sheet can open this page.</p>
+        <div class="gbtn" id="gbtn"></div>
+      </div>
+    </section>
+
+    <section class="center" id="denied" hidden>
+      <div class="card signin-card">
+        <h1>Not on the staff list</h1>
+        <p class="muted">You're signed in as <b id="deniedEmail"></b>, which isn't in the Staff sheet. Ask the course coordinator to add you, then sign out and sign in again.</p>
+        <div class="actions" style="justify-content:center"><a class="btn" href="/">Student page</a><button class="btn primary" id="deniedOut" type="button">Sign out</button></div>
+      </div>
+    </section>
+
+    <section id="app" hidden>
+      <nav class="side-nav rail" aria-label="Pages">
+        <a href="/ta" aria-current="page"><span class="ms" aria-hidden="true">forum</span><span>Queue</span></a>
+        <a href="/stats" id="statsLink" class="js-stats" hidden><span class="ms" aria-hidden="true">bar_chart</span><span>Stats</span></a>
+        <a href="/calendar"><span class="ms" aria-hidden="true">calendar_month</span><span>Calendar</span></a>
+        <a href="/admin" id="adminLink" class="js-admin" hidden><span class="ms" aria-hidden="true">admin_panel_settings</span><span>Admin</span></a>
+      </nav>
+      <details class="card duty" id="duty" hidden>
+        <summary><b>My duty</b> <span class="muted small" id="dutySum"></span></summary>
+        <div id="dutyBody"></div>
+      </details>
+      <details class="card duty" id="tmq" hidden open>
+        <summary><b>Mark queries for you</b> <span class="tag warn" id="tmqCount"></span></summary>
+        <p class="small muted">Students who queried a mark you evaluated. Check the script, correct the grade sheet if needed, then mark it resolved with a note; the student sees the note.</p>
+        <div id="tmqBody"></div>
+      </details>
+      <div class="note" role="note">
+        <span class="icon" aria-hidden="true">i</span>
+        <span><b>Claim</b> a doubt before answering, so two people don't work on the same one. Students see only <b>their own</b> doubts and answers.</span>
+      </div>
+
+      <div class="toolbar">
+        <div class="chips" id="chips" role="group" aria-label="Filter by status"></div>
+        <div class="spacer" style="flex:1"></div>
+        <select id="fMedium" aria-label="Batch"><option value="">All batches</option></select>
+        <select id="fCategory" aria-label="Type"><option value="">All types</option></select>
+        <input type="text" id="q" placeholder="Search ID, name, roll, text…" aria-label="Search">
+      </div>
+
+      <div class="board">
+        <div class="list" id="list" aria-label="Doubts"></div>
+        <div class="detail" id="detail">
+          <div class="card empty">Select a doubt from the list.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/common.js"></script>
+  <script src="/ta.js"></script>
+</body>
+</html>

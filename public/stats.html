@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Course Portal — Stats</title>
+  <meta name="theme-color" content="#1f4e8c">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0,0&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f4e8c'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3E%3F%3C/text%3E%3C/svg%3E">
+</head>
+<body class="portal ta">
+  <header class="top">
+    <a class="brand" href="/ta">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v16H5.5A2.5 2.5 0 0 0 3 21.5v-16Zm18 0v16a2.5 2.5 0 0 0-2.5-2.5H13V3h5.5A2.5 2.5 0 0 1 21 5.5Z"/></svg>
+      <span class="titles"><b class="course">Course</b><span>Statistics</span></span>
+    </a>
+    <div class="spacer"></div>
+    <a class="btn sm" href="/ta">Dashboard</a>
+    <a class="btn sm" id="adminLink" href="/admin" hidden>Admin</a>
+    <button class="btn sm" type="button" id="refresh">Refresh</button>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <main class="wrap wide">
+    <div class="center" id="loading"><p class="muted">Loading…</p></div>
+
+    <section class="center" id="signin" hidden>
+      <div class="card signin-card">
+        <h1>Sign in</h1>
+        <p class="muted">Use your <b class="domain-at">institute</b> account.</p>
+        <div class="gbtn" id="gbtn"></div>
+      </div>
+    </section>
+
+    <section class="center" id="denied" hidden>
+      <div class="card signin-card">
+        <h1>Not available</h1>
+        <p class="muted" id="deniedText"></p>
+        <div class="actions" style="justify-content:center"><a class="btn" href="/">Student page</a><a class="btn" href="/ta">TA dashboard</a></div>
+      </div>
+    </section>
+
+    <section id="app" hidden>
+      <div class="tiles" id="tiles"></div>
+      <div class="statgrid">
+        <div class="card"><h2 class="stat-title" id="byDayTitle">Doubts per day <span class="muted small">last 14 days</span></h2><div id="byDay"></div></div>
+        <div class="card"><h2 class="stat-title">By lecture module</h2><div id="byModule"></div></div>
+        <div class="card"><h2 class="stat-title">By type of doubt</h2><div id="byCategory"></div></div>
+        <div class="card"><h2 class="stat-title">By status</h2><div id="byStatus"></div></div>
+        <div class="card"><h2 class="stat-title">Resolved by <span class="muted small">answered or closed doubts</span></h2><div id="byStaff"></div></div>
+        <div class="card"><h2 class="stat-title">How they were resolved</h2><div id="byResolution"></div></div>
+        <div class="card"><h2 class="stat-title">By batch</h2><div id="byMedium"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/common.js"></script>
+  <script src="/stats.js"></script>
+</body>
+</html>

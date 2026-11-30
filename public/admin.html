@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Course Portal — Admin</title>
+  <meta name="theme-color" content="#1f4e8c">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0,0&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f4e8c'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3E%3F%3C/text%3E%3C/svg%3E">
+</head>
+<body class="portal ta app-admin">
+  <header class="top">
+    <a class="brand" href="/ta">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v16H5.5A2.5 2.5 0 0 0 3 21.5v-16Zm18 0v16a2.5 2.5 0 0 0-2.5-2.5H13V3h5.5A2.5 2.5 0 0 1 21 5.5Z"/></svg>
+      <span class="titles"><b class="course">Course</b><span>Admin dashboard</span></span>
+    </a>
+    <div class="spacer"></div>
+    <div class="user" id="user" hidden></div>
+  </header>
+
+  <main class="wrap wide">
+    <div class="center" id="loading"><p class="muted">Loading…</p></div>
+
+    <section class="center" id="signin" hidden>
+      <div class="card signin-card">
+        <h1>Sign in</h1>
+        <p class="muted">Use your <b class="domain-at">institute</b> account.</p>
+        <div class="gbtn" id="gbtn"></div>
+      </div>
+    </section>
+
+    <section class="center" id="denied" hidden>
+      <div class="card signin-card">
+        <h1>Not available</h1>
+        <p class="muted" id="deniedText"></p>
+        <div class="actions" style="justify-content:center"><a class="btn" href="/">Student page</a><a class="btn" href="/ta">TA dashboard</a></div>
+      </div>
+    </section>
+
+    <section id="app" hidden>
+      <nav class="tabs admin-tabs side-nav" aria-label="Admin sections">
+        <a href="#attendance" data-view="attendance"><span class="ms" aria-hidden="true">fact_check</span><span>Attendance</span></a>
+        <a href="#viewas" data-view="viewas" class="admin-only"><span class="ms" aria-hidden="true">visibility</span><span>View as student</span></a>
+        <a href="#signatures" data-view="signatures"><span class="ms" aria-hidden="true">draw</span><span>Signature sheets</span></a>
+        <a href="#seating" data-view="seating"><span class="ms" aria-hidden="true">event_seat</span><span>Seating</span></a>
+        <a href="#queries" data-view="queries"><span class="ms" aria-hidden="true">rate_review</span><span>Mark queries <b class="nav-count" id="mqCount" hidden></b></span></a>
+        <a href="#share" data-view="share"><span class="ms" aria-hidden="true">qr_code_2</span><span>Share portal</span></a>
+        <a href="#health" data-view="health"><span class="ms" aria-hidden="true">monitor_heart</span><span>Health</span></a>
+        <a href="#settings" data-view="settings" class="admin-only"><span class="ms" aria-hidden="true">settings</span><span>Settings</span></a>
+        <span class="side-sep">Course setup</span>
+        <a href="#course" data-view="course"><span class="ms" aria-hidden="true">school</span><span>Course details</span></a>
+        <a href="#students" data-view="students"><span class="ms" aria-hidden="true">groups</span><span>Students <b class="nav-count" id="stuCount" hidden></b></span></a>
+        <span class="side-sep">Go to</span>
+        <a href="/ta" class="ext"><span class="ms" aria-hidden="true">forum</span><span>Doubt queue</span></a>
+        <a href="/stats" class="ext"><span class="ms" aria-hidden="true">bar_chart</span><span>Stats</span></a>
+        <a href="/calendar" class="ext"><span class="ms" aria-hidden="true">calendar_month</span><span>Calendar</span></a>
+        <span class="side-sep">Live sheets</span>
+        <a class="ext" data-link="register" href="#course" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">table_chart</span><span>Register ↗</span></a>
+        <a class="ext" data-link="grades" href="#course" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">grading</span><span>Grades ↗</span></a>
+        <a class="ext admin-only" data-link="portal" href="#course" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">dataset</span><span>Portal sheet ↗</span></a>
+      </nav>
+
+      <!-- Attendance summary -->
+      <div class="view" id="view-attendance" hidden>
+        <div class="toolbar">
+          <select id="attBatch" aria-label="Batch"></select>
+          <span class="muted small" id="attAsOf"></span>
+          <div class="spacer"></div>
+          <form class="viewas-form admin-only" id="viewAsForm" title="Open the student portal exactly as this student sees it (read only)">
+            <input type="text" id="viewAsRoll" placeholder="Roll number" aria-label="Roll number to view as" list="viewAsList">
+            <datalist id="viewAsList"></datalist>
+            <button class="btn sm" type="submit">View as student</button>
+          </form>
+          <button class="btn sm" type="button" id="attRefresh">Refresh</button>
+          <button class="btn sm" type="button" id="attXlsx">Download Excel</button>
+          <button class="btn sm" type="button" id="attCsv">CSV</button>
+          <button class="btn sm" type="button" id="attReport">Print report</button>
+        </div>
+        <div id="attBox"><p class="muted">Loading the class register…</p></div>
+        <div class="card" id="riskCard">
+          <div class="panel-head"><div><h2 class="panel-title">At risk <span class="muted" id="riskN"></span></h2>
+            <p class="panel-sub">Students low on attendance, marks or both, from the register and the grade sheet together. Lowest first.</p></div>
+            <div class="toolbar"><button class="btn sm" type="button" id="riskLoad">Load</button><button class="btn sm" type="button" id="riskXlsx">Download Excel</button></div></div>
+          <div class="risk-bars">
+            <label>Attendance below <input type="number" id="riskAtt" min="0" max="100" value="75">%</label>
+            <label>Marks below <input type="number" id="riskMarks" min="0" max="100" value="40">% of the maximum</label>
+            <label><select id="riskMode"><option value="either">either</option><option value="both">both</option></select></label>
+          </div>
+          <div id="riskBox"><p class="muted small">Press Load to read the grade sheet.</p></div>
+        </div>
+        <div class="card" id="deregCard">
+          <div class="panel-head"><div><h2 class="panel-title">Deregistered students <span class="muted" id="deregN"></span></h2>
+            <p class="panel-sub">Not counted in grading or analysis: left out of every figure on this page, the marks averages and charts, notices, at-risk, the report
+              and signature sheets. Each sees a notice on their portal that their marks will not be considered.</p></div></div>
+          <div id="deregList"><p class="muted">Loading…</p></div>
+          <form id="deregForm" class="admin-only dereg-form" novalidate>
+            <h3 class="att-h">Deregister students</h3>
+            <div class="formgrid">
+              <div class="field"><label for="deregRolls">Roll numbers</label>
+                <textarea id="deregRolls" rows="2" placeholder="One or more, separated by spaces, commas or new lines"></textarea></div>
+              <div class="field"><label for="deregKind">Reason</label>
+                <select id="deregKind">
+                  <option value="dereg">Deregistered from the course</option>
+                  <option value="attendance">Attendance below 75%, removed from grading and deregistered</option>
+                  <option value="other">Other (write below)</option>
+                </select></div>
+              <div class="field"><label for="deregDate">Date <span class="muted">(optional, as shown to the student)</span></label>
+                <input type="text" id="deregDate" maxlength="30" placeholder="e.g. 18/11/2026"></div>
+              <div class="field"><label for="deregReason">Note <span class="muted">(shown to the student for "Other")</span></label>
+                <input type="text" id="deregReason" maxlength="300"></div>
+            </div>
+            <div class="err" id="deregErr" role="alert" hidden></div>
+            <div class="actions"><button class="btn primary" type="submit" id="deregSave">Deregister</button></div>
+          </form>
+        </div>
+        <div id="reportOut" class="report-out"></div>
+      </div>
+
+      <!-- Signature sheets -->
+      <div class="view" id="view-signatures" hidden>
+        <div class="card admin wide-card no-print">
+          <h2 class="panel-title">Signature sheets</h2>
+          <p class="panel-sub">Built from the class register: students in register order, so a sheet reads in the same order as the register.</p>
+          <div class="formgrid">
+            <div class="field">
+              <label for="sigGroup">One sheet per</label>
+              <select id="sigGroup">
+                <option value="batch">Batch (register order)</option>
+                <option value="block">Classroom block (published seating)</option>
+                <option value="exam">Exam room and block (published exam seats)</option>
+              </select>
+            </div>
+            <div class="field" id="sigExamField" hidden>
+              <label for="sigExam">Exam</label>
+              <select id="sigExam"></select>
+            </div>
+            <div class="field">
+              <label for="sigClass">Class No. <span class="muted">(optional)</span></label>
+              <input type="text" id="sigClass" maxlength="60" placeholder="e.g. C22, or leave blank">
+            </div>
+            <div class="field">
+              <label for="sigDate">Date</label>
+              <input type="date" id="sigDate">
+            </div>
+          </div>
+          <div class="field">
+            <span class="label">Include</span>
+            <div class="checks" id="sigWhich"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="sigPct"> Print each student's attendance so far</label>
+          <div class="hint">A signature sheet passes along a row, so everyone can read their neighbours' figures. Leave this off if that is not wanted: each student sees their own attendance on the portal.</div>
+          <div class="err" id="sigErr" role="alert" hidden></div>
+          <div class="actions">
+            <button class="btn primary" type="button" id="sigPrint">Print</button>
+            <span class="muted small" id="sigCount"></span>
+          </div>
+        </div>
+        <div id="sigOut" class="sig-out"></div>
+      </div>
+
+      <!-- Seating -->
+      <div class="view" id="view-seating" hidden>
+        <div class="card admin wide-card">
+          <h2 class="panel-title">Published seating</h2>
+          <p class="panel-sub">Students see their classroom room and block, and their exam room, block and seat, on the portal.</p>
+          <div id="seatStatus"><p class="muted">Loading…</p></div>
+          <div class="actions"><button class="btn sm" type="button" id="seatXlsx">Download Excel</button></div>
+        </div>
+        <div class="card admin wide-card" id="examMailCard" hidden>
+          <h2 class="panel-title">Exam seating mail <span class="muted" id="emExam"></span></h2>
+          <p class="panel-sub">One mail per block, naming room and block. A hall read by rows and columns gets one mail for the room.
+            Course instructors are in Cc and the block's TAs in Bcc (from the published TA duties). Students are told to find their own seat on the portal.</p>
+          <div class="formgrid">
+            <div class="field"><span class="label">Students go in</span>
+              <label class="check"><input type="radio" name="emIn" value="to" checked> To (the block sees it is their notice)</label>
+              <label class="check"><input type="radio" name="emIn" value="bcc"> Bcc (addresses hidden from each other)</label></div>
+            <div class="field"><span class="label">Seat numbers</span>
+              <label class="check"><input type="checkbox" id="emSeats"> List each roll number's seat in the mail (no names)</label></div>
+          </div>
+          <div id="emGroups"></div>
+          <div class="actions"><button class="btn" type="button" id="emPreview">Preview</button>
+            <button class="btn primary admin-only" type="button" id="emSend">Send selected</button>
+            <button class="btn" type="button" id="emClose">Close</button><span class="muted small" id="emInfo"></span></div>
+          <div id="emOut"></div>
+        </div>
+        <form class="card admin wide-card admin-only" id="moveForm" novalidate>
+          <h2 class="panel-title">Move a student</h2>
+          <p class="panel-sub">To another block, or to the other batch. The student sees the new room and block on the portal within 5 minutes.</p>
+          <div class="field">
+            <label for="moveWho">Student</label>
+            <input type="text" id="moveWho" list="moveList" placeholder="Type a roll number or name" autocomplete="off">
+            <datalist id="moveList"></datalist>
+            <div class="hint" id="moveNow"></div>
+          </div>
+          <div class="formgrid">
+            <div class="field">
+              <label for="moveRoom">Move to</label>
+              <select id="moveRoom"></select>
+            </div>
+            <div class="field">
+              <label for="moveBlock">Block</label>
+              <select id="moveBlock"></select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="moveNote">Reason <span class="muted">(optional)</span></label>
+            <input type="text" id="moveNote" maxlength="200" placeholder="e.g. switched batch">
+          </div>
+          <div class="formgrid">
+            <label class="check"><input type="checkbox" id="moveNotify" checked> Email the student about the move</label>
+            <div class="field">
+              <label for="moveEffective">Effective from <span class="muted">(optional, in the mail)</span></label>
+              <input type="text" id="moveEffective" maxlength="60" placeholder="e.g. next class, 23 Oct">
+            </div>
+          </div>
+          <div class="hint" id="moveWarn"></div>
+          <div class="err" id="moveErr" role="alert" hidden></div>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="moveGo" disabled>Move</button>
+          </div>
+          <div id="moveLog"></div>
+        </form>
+        <form class="card admin wide-card admin-only" id="seatForm" novalidate>
+          <h2 class="panel-title">Publish from a CSV</h2>
+          <p class="panel-sub">The seating dashboard's <b>Publish to portal</b> page does this for you. Use this for a one-off file.</p>
+          <div class="formgrid">
+            <div class="field">
+              <label for="seatKind">This file is</label>
+              <select id="seatKind">
+                <option value="classroom">Classroom seating (replaces the rooms in the file)</option>
+                <option value="exam">One exam's seats</option>
+              </select>
+            </div>
+            <div class="field" id="seatRoomField">
+              <label for="seatRoom">Room, if the file has no Room column</label>
+              <input type="text" id="seatRoom" maxlength="30" placeholder="e.g. LHC110">
+            </div>
+            <div class="field" id="seatExamField" hidden>
+              <label for="seatExam">Exam name</label>
+              <input type="text" id="seatExam" maxlength="80" placeholder="e.g. Minor">
+            </div>
+            <div class="field" id="seatWhenField" hidden>
+              <label for="seatWhen">Date and time</label>
+              <input type="text" id="seatWhen" maxlength="60" placeholder="e.g. 16 Sep 2026, 10:00">
+            </div>
+          </div>
+          <div class="field">
+            <label for="seatFile">CSV file</label>
+            <input type="file" id="seatFile" accept=".csv,text/csv">
+            <div class="hint">Needs a <b>Roll</b> column and a <b>Block</b> column. Name, Room, Seat and Medium or Cohort are used when present: an <code>allocation.csv</code> from the dashboard works as it is.</div>
+          </div>
+          <div id="seatPreview" class="small muted"></div>
+          <div class="err" id="seatErr" role="alert" hidden></div>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="seatPublish" disabled>Publish</button>
+          </div>
+        </form>
+        <form class="card admin" id="eventsForm" novalidate>
+          <h2 class="panel-title">Calendar events</h2>
+          <p class="panel-sub">Shown on everyone's <a href="/calendar">course calendar</a> next to the classes, the exams and the doubt deadline. One per line:
+            <code>2026-11-21 | 10:00-13:00 | Major exam | LHC 110</code>. The time and the note are optional.</p>
+          <textarea id="events" rows="6" spellcheck="false"></textarea>
+          <div class="err" id="eventsErr" role="alert" hidden></div>
+          <div class="actions"><button class="btn primary" type="submit" id="eventsSave">Save events</button></div>
+        </form>
+        <form class="card admin" id="marksForm" novalidate>
+          <h2 class="panel-title">Marks shown to students</h2>
+          <p class="panel-sub">Read from the <a data-link="grades" href="#course" target="_blank" rel="noopener">grade sheet ↗</a>.
+            Each student sees only their own row. Ticked assessments show the mark; unticked ones, and any mark not yet entered, show as "Not evaluated yet". <span id="marksInfo"></span></p>
+          <div id="marksCols"><p class="muted">Loading…</p></div>
+          <input type="checkbox" id="marksAvg" hidden>
+          <div class="err" id="marksErr" role="alert" hidden></div>
+          <div class="actions"><button class="btn primary" type="submit" id="marksSave">Save</button>
+            <button class="btn" type="button" id="marksRefresh" title="Students see marks at most a minute behind the grade sheet; this makes it immediate">Refresh marks now</button></div>
+        </form>
+        <form class="card admin" id="accessForm" novalidate>
+          <h2 class="panel-title">Who can open this page</h2>
+          <p class="panel-sub">Owners are set by <code>setup()</code> in the Apps Script and always have full access: <span id="owners"></span>.</p>
+          <div class="field">
+            <label for="admins">Admins <span class="muted">(full access)</span></label>
+            <textarea id="admins" rows="3" spellcheck="false" placeholder="one address per line"></textarea>
+          </div>
+          <div class="field">
+            <label for="viewers">Viewers <span class="muted">(read only)</span></label>
+            <textarea id="viewers" rows="3" spellcheck="false" placeholder="one address per line"></textarea>
+            <div class="hint">Viewers see attendance, signature sheets, seating and health, and can preview notices. They cannot publish, move, send or change settings. A change applies at their next sign-in.</div>
+          </div>
+          <div class="err" id="accessErr" role="alert" hidden></div>
+          <div class="actions"><button class="btn primary" type="submit" id="accessSave">Save access</button></div>
+        </form>
+      </div>
+
+
+      <!-- View as student -->
+      <div class="view" id="view-viewas" hidden>
+        <div class="card admin wide-card">
+          <div class="panel-head"><div><h2 class="panel-title">View as student</h2>
+            <p class="panel-sub">Opens the student portal exactly as that student sees it, in a new tab. Read only, and each visit is recorded in Activity.</p></div></div>
+          <form class="toolbar" id="vaForm">
+            <input type="search" id="vaQuery" placeholder="Search by roll number or name" aria-label="Search students" autocomplete="off" style="flex:1;min-width:220px">
+            <select id="vaBatch" aria-label="Batch"><option value="">All batches</option></select>
+            <select id="vaBranch" aria-label="Branch"><option value="">All branches</option></select>
+            <select id="vaYear" aria-label="Entry year"><option value="">All students</option></select>
+            <button class="btn primary sm" type="submit">Open</button>
+          </form>
+          <div id="vaList"><p class="muted">Loading students…</p></div>
+        </div>
+      </div>
+
+      <!-- Mark queries -->
+      <div class="view" id="view-queries" hidden>
+        <div class="card admin wide-card">
+          <div class="panel-head"><div><h2 class="panel-title">Mark queries</h2>
+            <p class="panel-sub">Students report a mark they think is wrong from their Marks tab. Each one is also emailed to every admin, with Reply-To set to the student.
+              Mark it resolved here, with an optional note: the student is emailed the note and sees it on their Marks tab.</p></div>
+            <div class="toolbar"><select id="mqFilter" aria-label="Show"><option value="open">Open</option><option value="resolved">Resolved</option><option value="unmailed">Resolved, student not emailed</option><option value="all">All</option></select>
+              <button class="btn sm admin-only" type="button" id="mqNotifyAll" hidden>Email resolved students</button>
+              <button class="btn sm" type="button" id="mqRefresh">Refresh</button></div></div>
+          <div id="mqList"><p class="muted">Loading…</p></div>
+        </div>
+        <div class="card admin wide-card">
+          <div class="panel-head"><div><h2 class="panel-title">Assignment evaluators</h2>
+            <p class="panel-sub">Who evaluated each student's assignments, from the evaluation plan (CSV with Roll no., Assignment-1 TA and
+              Assignment-2 &amp; 3 TA columns). It suggests the TA for each assignment query. Only staff can see it; students never do.
+              TA names must match the Staff sheet for the transfer email to reach them.</p></div>
+            <div class="toolbar admin-only"><label class="btn sm" for="evFile">Upload CSV</label>
+              <input type="file" id="evFile" accept=".csv,text/csv" hidden></div></div>
+          <div id="evStatus"><p class="muted">Loading…</p></div>
+        </div>
+      </div>
+
+      <!-- Share the portal: QR code -->
+      <div class="view" id="view-share" hidden>
+        <div class="card admin wide-card no-print">
+          <h2 class="panel-title">Share the portal</h2>
+          <p class="panel-sub">Students scan this to open the portal, then sign in with their <span class="domain-at">institute</span> account. Print it for the classroom or the notice board, or put the image on a slide.</p>
+          <div class="qr-layout">
+            <div class="qr-box" id="qrBox" aria-label="QR code for the student portal"></div>
+            <div>
+              <div class="field">
+                <label for="qrUrl">Link</label>
+                <input type="text" id="qrUrl" spellcheck="false">
+                <div class="hint">The student portal. Change it only to point at a particular page, for example add <code>#attendance</code>.</div>
+              </div>
+              <div class="field">
+                <label for="qrTitle">Heading on the poster</label>
+                <input type="text" id="qrTitle" maxlength="80">
+              </div>
+              <div class="field">
+                <label for="qrNote">Line under the code</label>
+                <input type="text" id="qrNote" maxlength="160">
+              </div>
+              <div class="actions">
+                <button class="btn primary" type="button" id="qrPrint">Print poster</button>
+                <button class="btn" type="button" id="qrPng">Download PNG</button>
+                <button class="btn" type="button" id="qrCopy">Copy link</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <section class="qr-poster" id="qrPoster" aria-hidden="true"></section>
+      </div>
+
+      <!-- Health and activity -->
+      <div class="view" id="view-health" hidden>
+        <div class="card admin wide-card">
+          <div class="panel-head"><div><h2 class="panel-title">Health check</h2>
+            <p class="panel-sub">The register, the grade sheet, the published seating and the move log, checked against each other.
+              Live sheets: <a data-link="register" href="#course" target="_blank" rel="noopener">register ↗</a> ·
+              <a data-link="grades" href="#course" target="_blank" rel="noopener">grades ↗</a> ·
+              <a data-link="portal" href="#course" target="_blank" rel="noopener">portal sheet ↗</a></p></div>
+            <button class="btn sm" type="button" id="healthRun">Check again</button></div>
+          <div id="healthBox"><p class="muted">Checking…</p></div>
+        </div>
+        <div class="card admin wide-card">
+          <div class="panel-head"><div><h2 class="panel-title">Activity</h2>
+            <p class="panel-sub">Every change made from this page or the seating dashboard: settings, publishing, moves, notices, access.</p></div>
+            <div class="toolbar"><input type="search" id="auditSearch" placeholder="Search" aria-label="Search activity">
+            <button class="btn sm" type="button" id="auditXlsx">Download Excel</button>
+            <button class="btn sm admin-only" type="button" id="auditClear">Clear activity</button></div></div>
+          <div id="auditBox"><p class="muted">Loading…</p></div>
+        </div>
+      </div>
+
+      <!-- Course details -->
+      <div class="view" id="view-course" hidden>
+        <form class="card admin" id="courseForm" novalidate>
+          <h2 class="panel-title">Course details</h2>
+          <p class="panel-sub">Used on every page, in every mail and on the printouts. Saved in the course sheet's script, so updating the code never resets them.</p>
+          <div class="row2">
+            <div class="field"><label for="cCode">Course code</label><input type="text" id="cCode" maxlength="20" required placeholder="DEMO101"></div>
+            <div class="field"><label for="cTitle">Course title</label><input type="text" id="cTitle" maxlength="120" placeholder="Demo Course"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="cInstitute">Institute</label><input type="text" id="cInstitute" maxlength="160"></div>
+            <div class="field"><label for="cDepartment">Department</label><input type="text" id="cDepartment" maxlength="160"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="cSession">Session</label><input type="text" id="cSession" maxlength="80" placeholder="AY 2026-27 Semester 1"></div>
+            <div class="field"><label for="cTimezone">Time zone</label><input type="text" id="cTimezone" maxlength="60" placeholder="Asia/Kolkata">
+              <div class="hint">An IANA name, e.g. Asia/Kolkata, Europe/London.</div></div>
+          </div>
+          <div class="field"><label for="cInstructors">Course instructors</label>
+            <textarea id="cInstructors" rows="3" spellcheck="false" placeholder="Dr. A. Kumar | akumar@example.edu"></textarea>
+            <div class="hint">One per line: <code>Name | email</code>. Named in mail and printouts, and copied (Cc) on attendance notices.</div></div>
+          <div class="field"><label for="cSignature">Mail signature</label>
+            <textarea id="cSignature" rows="4" spellcheck="false"></textarea>
+            <div class="hint">Ends exam seating mail and announcements.</div></div>
+          <div class="field"><label for="cAttSignature">Attendance notice signature</label>
+            <textarea id="cAttSignature" rows="3" spellcheck="false"></textarea></div>
+
+          <h3 class="panel-title sm">Students and sign-in</h3>
+          <div class="row2">
+            <div class="field"><label for="cDomain">Email domain</label><input type="text" id="cDomain" maxlength="80" placeholder="example.edu">
+              <div class="hint">Must match <code>ALLOWED_DOMAIN</code> in <code>wrangler.toml</code>. Admin addresses must be on it.</div></div>
+            <div class="field"><label for="cRoll">Roll-number pattern</label><input type="text" id="cRoll" maxlength="120" spellcheck="false" placeholder="^[A-Z]\d{2}[A-Z]{2,4}\d{3,5}$">
+              <div class="hint">A regular expression. Leave empty to accept any roll number.</div></div>
+          </div>
+          <label class="check"><input type="checkbox" id="cEmailFromRoll"> Student email is <code>roll@domain</code> (when the roll list has no Email column)</label>
+          <div class="row2">
+            <div class="field"><label for="cBatches">Batches / sections</label><textarea id="cBatches" rows="3" spellcheck="false"></textarea>
+              <div class="hint">One per line. Students pick one when asking a doubt.</div></div>
+            <div class="field"><label for="cThreshold">Attendance required (%)</label><input type="number" id="cThreshold" min="1" max="100" step="1">
+              <label for="cYear" style="margin-top:.6rem">Academic year starts in</label><input type="number" id="cYear" min="2000" max="2100" step="1">
+              <div class="hint">dd/mm dates on the register are read in this year.</div></div>
+          </div>
+
+          <div class="field"><span class="label">Marks total on the student portal</span>
+            <div class="row4">
+              <label>Quizzes (sum)<input type="number" id="wQuiz" min="0" step="0.5"></label>
+              <label>Assignments (average)<input type="number" id="wAssign" min="0" step="0.5"></label>
+              <label>Minor<input type="number" id="wMinor" min="0" step="0.5"></label>
+              <label>Major<input type="number" id="wMajor" min="0" step="0.5"></label>
+            </div>
+            <label class="check"><input type="checkbox" id="cGcr"> Assignment-mark queries go to Google Classroom (private comment), not the Report button</label>
+            <div class="hint">Weight of each part in the total. Grade-sheet columns are matched by name: <i>Quiz…</i>, <i>Assign…</i>, <i>Minor</i>, <i>Major</i>. 0 leaves a part out; the Major counts once "Final marks" is on.</div></div>
+
+          <h3 class="panel-title sm">Linked sheets</h3>
+          <div class="field"><label for="cAttSheet">Class register (Google Sheet link)</label><input type="url" id="cAttSheet" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…   (empty: this course sheet)">
+            <div class="hint">Tabs with a <code>Roll Number</code> header and class columns <code>C1, C2, …</code>; marks Y, N, L, E. Share it (Viewer) with the account that deployed the Apps Script.</div></div>
+          <div class="row2">
+            <div class="field"><label for="cAttTab">Preferred register tab</label><input type="text" id="cAttTab" maxlength="60" placeholder="Combined"></div>
+            <div class="field"><label for="cGradeTab">Grade tab</label><input type="text" id="cGradeTab" maxlength="60" placeholder="Grades"></div>
+          </div>
+          <div class="field"><label for="cGradeSheet">Grade sheet (Google Sheet link)</label><input type="url" id="cGradeSheet" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…   (empty: this course sheet)">
+            <div class="hint">One row per student with a <code>Roll No</code> column, one column per assessment, maximum in the heading: <code>Quiz 1 (/10)</code>.</div></div>
+          <div class="row2">
+            <div class="field"><label for="cPortalUrl">Portal address</label><input type="url" id="cPortalUrl" spellcheck="false" placeholder="https://course-portal.example.workers.dev/">
+              <div class="hint">For links in mail. Filled in from this page's address if empty.</div></div>
+            <div class="field"><label for="cPrefix">Doubt ID prefix</label><input type="text" id="cPrefix" maxlength="8" placeholder="DD">
+              <div class="hint">New doubts are numbered DD-0001, DD-0002, …</div></div>
+          </div>
+          <div class="err" id="courseErr" role="alert" hidden></div>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="courseSave">Save course details</button>
+            <span class="muted small" id="courseNote"></span>
+          </div>
+        </form>
+      </div>
+
+      <!-- Students (roll list) -->
+      <div class="view" id="view-students" hidden>
+        <div class="card admin wide-card">
+          <h2 class="panel-title">Roll list <span class="muted" id="stuN"></span></h2>
+          <p class="panel-sub">Only students on this list can sign in to the student portal. Upload a CSV or Excel file with a <b>Roll</b> column; <b>Name</b>, <b>Batch</b> and <b>Email</b> are optional.
+            Uploading <b>replaces</b> the whole list. It is kept in the <code>Students</code> tab of the course sheet, which can also be edited by hand.
+            <a href="/samples/students_sample.csv" download>Sample file</a></p>
+          <div class="admin-only">
+            <div class="toolbar">
+              <input type="file" id="stuFile" accept=".csv,.tsv,.txt,.xlsx,.xls" aria-label="Roll list file">
+              <div class="spacer"></div>
+              <button class="btn primary" type="button" id="stuUpload" disabled>Replace roll list</button>
+            </div>
+            <div id="stuPreview"></div>
+            <div class="err" id="stuErr" role="alert" hidden></div>
+          </div>
+          <div class="toolbar"><input type="search" id="stuSearch" placeholder="Search roll or name" aria-label="Search the roll list">
+            <div class="spacer"></div><button class="btn sm" type="button" id="stuCsv">Download CSV</button></div>
+          <div id="stuList"><p class="muted">Loading…</p></div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="view" id="view-settings" hidden>
+        <form class="card admin" id="form" novalidate>
+          <h2 class="panel-title">Settings</h2>
+          <p class="panel-sub">Changes reach students and TAs within about a minute.</p>
+
+          <div class="field access-switch">
+
+            <label class="switch"><input type="checkbox" id="pOpen"><span class="slider" aria-hidden="true"></span><span><b>Student access</b> <span id="pOpenState" class="muted"></span></span></label>
+
+            <div class="hint">Off: students see only "The student portal is closed for now", and the portal refuses everything else to them. TAs, faculty and admins are not affected, and "View as student" still works. Applies as soon as you flip it.</div>
+
+          </div>
+
+          <div class="field access-switch">
+            <label class="switch"><input type="checkbox" id="pFinal"><span class="slider" aria-hidden="true"></span><span><b>Final marks</b> <span id="pFinalState" class="muted"></span></span></label>
+            <div class="hint">On: students see every mark, including the Major, and the full total, and can report a problem with their Major mark. Off: the Major and the sheet's total stay hidden and the portal shows the total so far. Applies as soon as you flip it.</div>
+          </div>
+
+          <div class="field access-switch">
+            <label class="switch"><input type="checkbox" id="pReport"><span class="slider" aria-hidden="true"></span><span><b>Mark reports</b> <span id="pReportState" class="muted"></span></span></label>
+            <div class="hint">On: students can press "Report" under a quiz, Minor or Major mark. Off: the Report buttons and the Google Classroom hint disappear, the portal refuses new reports, and students read "Mark queries are now closed". Reports already sent stay on Mark queries and can still be resolved. Applies as soon as you flip it.</div>
+          </div>
+
+          <div class="field">
+
+            <span class="label">Student portal: sections shown</span>
+
+            <div class="checks portal-checks">
+              <label class="check inline"><input type="checkbox" id="pMarks"> Marks</label>
+              <label class="check inline"><input type="checkbox" id="pAttendance"> Attendance</label>
+              <label class="check inline"><input type="checkbox" id="pSeat"> My seat <span class="muted">(inside Attendance)</span></label>
+              <label class="check inline"><input type="checkbox" id="pMy"> My doubts</label>
+              <label class="check inline"><input type="checkbox" id="pCalendar"> Calendar</label>
+              <label class="check inline"><input type="checkbox" id="showAsk"> Ask a doubt</label>
+            </div>
+
+            <div class="hint">Students see only the ticked sections, and the portal refuses the others to them too. Ask a doubt off: no new doubts from students (TAs and faculty can always submit). My doubts off: answers and follow-ups are hidden as well. "View as student" still shows you everything.</div>
+
+          </div>
+
+          <div class="field">
+            <span class="label">Last date for new doubts</span>
+            <div class="row2">
+              <input type="date" id="closeDate" aria-label="Deadline date">
+              <input type="time" id="closeTime" aria-label="Deadline time">
+            </div>
+            <label class="check"><input type="checkbox" id="noClose"> No deadline: keep submission open</label>
+            <div class="hint">In the course time zone (<span class="tz-name"></span>). After this moment students see "closed" and cannot submit. Staff still can.</div>
+          </div>
+
+          <div class="field">
+            <label for="modules">Lecture modules</label>
+            <textarea id="modules" rows="7" spellcheck="false"></textarea>
+            <div class="hint">One per line, in the order students should see them. Shown when a student picks "Lecture concept".</div>
+          </div>
+
+          <div class="field">
+            <label for="resolvedVia">"Resolved without email" options</label>
+            <textarea id="resolvedVia" rows="4" spellcheck="false"></textarea>
+            <div class="hint">One per line. TAs choose one of these when a doubt was settled outside the portal.</div>
+          </div>
+
+          <div class="err" id="formErr" role="alert" hidden></div>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="save">Save settings</button>
+            <button class="btn" type="button" id="reset">Undo changes</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script src="/common.js"></script>
+  <script src="/admin-setup.js"></script>
+  <script src="/admin.js"></script>
+</body>
+</html>

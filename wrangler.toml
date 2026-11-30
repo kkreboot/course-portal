@@ -1,0 +1,28 @@
+# Cloudflare Worker settings. Edit the three [vars] below, then run `npm run setup` and `npm run deploy`.
+name = "course-portal"            # becomes https://course-portal.<your-subdomain>.workers.dev
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "404-page"
+html_handling = "auto-trailing-slash"
+run_worker_first = true
+
+[vars]
+# Google Cloud Console › APIs & Services › Credentials › OAuth client ID (Web application).
+GOOGLE_CLIENT_ID = "REPLACE_ME.apps.googleusercontent.com"
+# Only Google accounts on this Workspace domain can sign in (e.g. "iitj.ac.in"). Empty = any Google account.
+# Keep it the same as "Email domain" on Admin › Course details.
+ALLOWED_DOMAIN = "example.edu"
+# Shown until the course sheet answers; the real name comes from Admin › Course details.
+COURSE = "DEMO101"
+# Fallback only: the doubt deadline is set on Admin › Settings.
+SUBMISSIONS_CLOSE = ""
+
+# Secrets are never written here. `npm run setup` sets them:
+#   APPS_SCRIPT_URL  the Apps Script web app URL (…/exec)
+#   API_SECRET       printed by generateApiSecret() in the Apps Script editor
+#   SESSION_SECRET   random, generated for you
