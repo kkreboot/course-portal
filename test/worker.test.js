@@ -132,7 +132,7 @@ test('snapshots: stored with the secret, served while current, ignored once the 
   assert.equal((await req()).from, 'apps-script', 'data changed since the snapshot: asked live');
 });
 
-test('the dashboard publishes with a bearer token, without a browser session or origin', async () => {
+test('seating can be published with a bearer token, without a browser session or origin', async () => {
   answers.publishByToken = { published: 2, kind: 'classroom' };
   const res = await worker.fetch(new Request(ORIGIN + '/api/publish/seating', {
     method: 'POST', headers: { Authorization: 'Bearer cpt_abc', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'classroom', rows: [{ roll: 'A' }, { roll: 'B' }] }),

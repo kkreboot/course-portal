@@ -6,7 +6,7 @@
  *   - checking a sheet link (and mapping headings when a sheet uses its own names)
  *   - adding students from the roll list to the register and grade sheet
  *   - importing the roll list (and assignment grades) from Google Classroom
- *   - a token for the seating dashboard to publish seating
+ *   - a token that lets a seating tool or script publish seating
  *   - snapshots pushed to the Worker, so student pages load without waiting on this script
  *   - the edit trigger that makes a change in a linked sheet show on the portal at once
  */
@@ -481,7 +481,7 @@ function apiPublishToken_(actor, p) {
     const token = 'cpt_' + (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
     props.setProperty('PUBLISH_TOKEN', token);
     props.setProperty('PUBLISH_TOKEN_AT', new Date().toISOString());
-    audit_(actor, 'Publishing token created', 'for the seating dashboard');
+    audit_(actor, 'Publishing token created', 'for publishing seating');
     return { token: token, createdAt: props.getProperty('PUBLISH_TOKEN_AT') };
   }
   if (p.action === 'revoke') {
@@ -491,11 +491,11 @@ function apiPublishToken_(actor, p) {
   return { exists: !!props.getProperty('PUBLISH_TOKEN'), createdAt: props.getProperty('PUBLISH_TOKEN_AT') || '' };
 }
 
-/** Seating published by the dashboard with the token: same as Admin › Seating › Publish from a CSV. */
+/** Seating published with the token: same as Admin › Seating › Publish from a CSV. */
 function apiPublishByToken_(actor, p) {
   const want = PropertiesService.getScriptProperties().getProperty('PUBLISH_TOKEN');
   if (!want || String(p.token || '') !== want) throw apiErr_(403, 'That publishing token is not valid. Make a new one on Admin › Settings.');
-  return publishSeatingCore_('seating dashboard', p);
+  return publishSeatingCore_('publishing token', p);
 }
 
 // ───────────────────────────── SNAPSHOTS FOR THE WORKER ─────────────────────────────

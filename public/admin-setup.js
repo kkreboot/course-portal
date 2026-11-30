@@ -199,9 +199,9 @@ const AdminSetup = (() => {
     }
   }
 
-  // ───────── Seating dashboard token and snapshots (Settings) ─────────
+  // ───────── Publishing token and snapshots (Settings) ─────────
   async function openToken() {
-    const state = (r) => { $('#tokenState').textContent = r.exists ? 'A token exists, made ' + DD.fmt(r.createdAt) + '. It is shown only once; make a new one if it is lost.' : 'No token yet: the dashboard cannot publish here.'; };
+    const state = (r) => { $('#tokenState').textContent = r.exists ? 'A token exists, made ' + DD.fmt(r.createdAt) + '. It is shown only once; make a new one if it is lost.' : 'No token yet: nothing can publish here without signing in.'; };
     try { state(await DD.api('/api/admin/publish-token', { action: 'status' })); } catch (e) { $('#tokenState').textContent = e.message; }
     $('#tokenMake').addEventListener('click', async () => {
       if (!confirm('Make a new token? Any older token stops working.')) return;
@@ -210,7 +210,7 @@ const AdminSetup = (() => {
       state({ exists: true, createdAt: r.createdAt });
     });
     $('#tokenRevoke').addEventListener('click', async () => {
-      if (!confirm('Revoke the token? The dashboard can no longer publish until you make a new one.')) return;
+      if (!confirm('Revoke the token? Tools using it can no longer publish until you make a new one.')) return;
       state(await DD.api('/api/admin/publish-token', { action: 'revoke' }));
       $('#tokenOut').innerHTML = '';
     });

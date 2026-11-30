@@ -13,10 +13,7 @@ wrong. Instructors manage everything from an admin page.
   attendance threshold and marks weighting are set on the admin page, not in the code.
 
 It was built for and used through a full semester of a first-year physics course of about 365
-students in two batches, at IIT Jodhpur. It pairs with the
-[course attendance & seating dashboard](https://github.com/kkreboot/course-attendance-dashboard),
-which prints signature sheets and seating plans and can publish seating to this portal. Neither one
-needs the other.
+students in two batches, at IIT Jodhpur.
 
 | Student: marks | Student: attendance | TA: doubt queue |
 |---|---|---|
@@ -309,15 +306,14 @@ page load. Course details shows who made the last change and where.
 - **Permission:** this needs the Classroom permission in `appsscript.json`. Ways A and B include it;
   done by hand, add **Services ＋ › Google Classroom API**.
 
-**The seating dashboard.** The
-[seating dashboard](https://github.com/kkreboot/course-attendance-dashboard) can publish classroom
-and exam seating to the portal:
-1. On the portal, go to Admin › Settings › *Seating dashboard* and make a token.
-2. On the dashboard's **Publish to portal** page, paste the portal address and the token.
+**Publishing seating from another tool.** Seating can be uploaded as a CSV on Admin › Seating, or
+sent by a seating tool or script with a token:
+1. On Admin › Settings › *Publishing token*, make a token.
+2. Have the tool send `POST /api/publish/seating` with
+   `Authorization: Bearer <token>` and `{ "kind": "classroom" | "exam", "exam": "…", "when": "…",
+   "rows": [{ "roll", "name", "room", "block", "seat" }] }`.
 
-No Google service account is needed. Any program can do the same: `POST /api/publish/seating` with
-`Authorization: Bearer <token>` and `{ "kind": "classroom" | "exam", "exam": "…", "when": "…",
-"rows": [{ "roll", "name", "room", "block", "seat" }] }`.
+No Google account or sign-in is needed for this.
 
 ### Faster pages
 
@@ -343,7 +339,7 @@ It stays within the free plan's daily writes: at most 40 snapshots a day, 9 writ
 ## Sample data
 
 Everything in [`samples/`](samples) is invented: the course *DEMO101*, 365 made-up students in two
-batches, and the same class as the dashboard's demo. Use the files to try a real install before your
+batches. Use the files to try a real install before your
 own data is ready, or as templates for the formats. Replace them with your own whenever you like.
 
 | File | What it is | Where it goes |

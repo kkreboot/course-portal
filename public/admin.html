@@ -227,7 +227,7 @@
         </form>
         <form class="card admin wide-card admin-only" id="seatForm" novalidate>
           <h2 class="panel-title">Publish from a CSV</h2>
-          <p class="panel-sub">The seating dashboard's <b>Publish to portal</b> page does this for you. Use this for a one-off file.</p>
+          <p class="panel-sub">Upload a seating file. A seating tool can also publish directly with a token (Settings › Publishing token).</p>
           <div class="formgrid">
             <div class="field">
               <label for="seatKind">This file is</label>
@@ -252,7 +252,7 @@
           <div class="field">
             <label for="seatFile">CSV file</label>
             <input type="file" id="seatFile" accept=".csv,text/csv">
-            <div class="hint">Needs a <b>Roll</b> column and a <b>Block</b> column. Name, Room, Seat and Medium or Cohort are used when present: an <code>allocation.csv</code> from the dashboard works as it is.</div>
+            <div class="hint">Needs a <b>Roll</b> column and a <b>Block</b> column. Name, Room, Seat and Medium or Cohort are used when present: an <code>allocation.csv</code> from a seating tool works as it is.</div>
           </div>
           <div id="seatPreview" class="small muted"></div>
           <div class="err" id="seatErr" role="alert" hidden></div>
@@ -279,8 +279,8 @@
             <button class="btn" type="button" id="marksRefresh" title="Students see marks at most a minute behind the grade sheet; this makes it immediate">Refresh marks now</button></div>
         </form>
         <div class="card admin admin-only" id="tokenCard">
-          <h2 class="panel-title">Seating dashboard</h2>
-          <p class="panel-sub">The <a href="https://github.com/kkreboot/course-attendance-dashboard" target="_blank" rel="noopener">seating dashboard</a> can publish classroom and exam seating here with a token: paste the portal address and the token on its <b>Publish to portal</b> page. Anyone with the token can replace the seating, so keep it private.</p>
+          <h2 class="panel-title">Publishing token</h2>
+          <p class="panel-sub">Lets a seating tool or script publish classroom and exam seating here without signing in: it sends <code>POST /api/publish/seating</code> with <code>Authorization: Bearer &lt;token&gt;</code> (see the README). Anyone with the token can replace the seating, so keep it private.</p>
           <p id="tokenState" class="small muted">Loading…</p>
           <div class="actions"><button class="btn" type="button" id="tokenMake">Make a new token</button><button class="btn" type="button" id="tokenRevoke">Revoke</button></div>
           <div id="tokenOut"></div>
@@ -389,7 +389,7 @@
         </div>
         <div class="card admin wide-card">
           <div class="panel-head"><div><h2 class="panel-title">Activity</h2>
-            <p class="panel-sub">Every change made from this page or the seating dashboard: settings, publishing, moves, notices, access.</p></div>
+            <p class="panel-sub">Every change made from this page or with the publishing token: settings, publishing, moves, notices, access.</p></div>
             <div class="toolbar"><input type="search" id="auditSearch" placeholder="Search" aria-label="Search activity">
             <button class="btn sm" type="button" id="auditXlsx">Download Excel</button>
             <button class="btn sm admin-only" type="button" id="auditClear">Clear activity</button></div></div>

@@ -3,8 +3,7 @@
 
 Nothing here is real: names are random pairs, roll numbers follow a common Indian institute
 *format* with serials no real batch uses, and every mark is drawn from a seeded generator,
-so the same files come out every time. The roll list is the same invented class the seating
-and attendance dashboard (github.com/kkreboot/course-attendance-dashboard) ships with.
+so the same files come out every time.
 
     python3 scripts/make_samples.py        # needs openpyxl (pip install openpyxl)
 

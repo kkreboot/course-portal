@@ -559,7 +559,7 @@ function registerAll_() {
 
 // ───────────────────────────── SEATING ─────────────────────────────
 /*
- * Two tabs in the Doubt Desk sheet, filled by the local seating dashboard (service account)
+ * Two tabs in the Doubt Desk sheet, filled by a seating tool (publishing token)
  * or by a CSV upload on the Admin page:
  *   Seating     Roll | Name | Cohort | Room | Block | Seat | Published
  *   Exam seats  Exam | When | Roll | Name | Room | Block | Seat | Published
@@ -569,9 +569,9 @@ const SEAT_TAB_ = 'Seating';
 const EXAM_TAB_ = 'Exam seats';
 const SEAT_HEAD_ = ['Roll', 'Name', 'Cohort', 'Room', 'Block', 'Seat', 'Published'];
 const EXAM_HEAD_ = ['Exam', 'When', 'Roll', 'Name', 'Room', 'Block', 'Seat', 'Published'];
-// Written by the seating dashboard: every block's seat count, so a move cannot overfill one.
+// Written by a seating tool, if one is used: every block's seat count, so a move cannot overfill one.
 const ROOMS_TAB_ = 'Rooms';
-// Moves made on the portal; the seating dashboard applies them to allocation.csv and fills Applied.
+// Moves made on the portal; a seating tool, if one is used, applies them to allocation.csv and fills Applied.
 const MOVES_TAB_ = 'Seat moves';
 const MOVES_HEAD_ = ['Time', 'Roll', 'Name', 'From cohort', 'From room', 'From block', 'To cohort', 'To room', 'To block', 'By', 'Note', 'Applied', 'Mailed'];
 
@@ -623,8 +623,8 @@ function apiAdminSeating_(actor) {
 
 /**
  * Moves one student to another block, in the same room or the other batch's room.
- * Updates the Seating tab (seat left blank: the seating dashboard gives the seat when it pulls
- * the move), and appends the move to "Seat moves" so the dashboard can apply it to allocation.csv.
+ * Updates the Seating tab (seat left blank: classroom seating is by block), and appends the move to
+ * "Seat moves", where a seating tool can pick it up.
  */
 function apiMoveStudent_(actor, p) {
   requireAdmin_(actor);
@@ -689,7 +689,7 @@ function apiPublishSeating_(actor, p) {
   return apiAdminSeating_(actor);
 }
 
-/** Shared by the Admin page and the seating dashboard's token: writes the Seating or Exam seats tab. */
+/** Shared by the Admin page and the publishing token: writes the Seating or Exam seats tab. */
 function publishSeatingCore_(actor, p) {
   const rows = (Array.isArray(p.rows) ? p.rows : []).filter(r => r && rollRe_().test(String(r.roll || '').trim()));
   if (!rows.length) throw apiErr_(400, 'No rows with a valid roll number.');
@@ -718,7 +718,7 @@ function publishSeatingCore_(actor, p) {
     lock.releaseLock();
   }
   audit_(actor, p.kind === 'exam' ? 'Exam seats published' : 'Classroom seating published',
-    (p.kind === 'exam' ? clean_(p.exam, 80) + ': ' : '') + rows.length + ' students' + (actor === 'seating dashboard' ? ' (from the seating dashboard)' : ' (upload on the Admin page)'));
+    (p.kind === 'exam' ? clean_(p.exam, 80) + ': ' : '') + rows.length + ' students' + (actor === 'publishing token' ? ' (with the publishing token)' : ' (upload on the Admin page)'));
   return { published: rows.length, kind: p.kind === 'exam' ? 'exam' : 'classroom' };
 }
 
@@ -747,7 +747,7 @@ function writeTab_(name, head, rows, keep) {
 
 // ───────────────────────────── MAIL: THE COURSE'S AGREED WORDING ─────────────────────────────
 /*
- * Ported line for line from the seating dashboard's mailer.py (build_transition_mail,
+ * The course's agreed wording (build_transition_mail,
  * build_attendance_mail). The wording is the course's own: change it there and here together.
  */
 const MAIL_ = {
@@ -858,7 +858,7 @@ function logNotice_(roll, kind, level, subject, status, by) {
   appendRow_(NOTICE_TAB_, NOTICE_HEAD_, [Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm'), roll, kind, level, subject, status, by]);
 }
 
-/** Every notice sent (from here, or copied in from the seating dashboard's mail log). */
+/** Every notice sent (from here, or copied in by another tool). */
 function apiNoticeLog_(actor) {
   requireViewer_(actor);
   return readTab_(NOTICE_TAB_).map(o => ({ time: o.Time, roll: o.Roll, kind: o.Kind, level: o.Level, subject: o.Subject, status: o.Status, by: o.By }));
@@ -1002,7 +1002,7 @@ function apiExamMail_(actor, p) {
 
 // ───────────────────────────── TA DUTY ─────────────────────────────
 /*
- * TA duty tab, written by the seating dashboard:
+ * TA duty tab (filled by hand or by a seating tool):
  *   Kind (Weekly | Exam) | Exam | When | Roll | Name | Duty | Room | Block | Detail | Published
  * Weekly rows come from the TA duty workbook; Exam rows from each saved exam's postings.
  */

@@ -1,5 +1,5 @@
 // Sheets side: creating the register and grade sheet, checking links, custom headings, roll-list sync,
-// the dashboard token, snapshots and the edit trigger.
+// the publishing token, snapshots and the edit trigger.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './harness.js';
@@ -97,7 +97,7 @@ test('missing students are appended to their batch tab and the grade sheet, neve
   assert.equal(p.call('syncRoster', OWNER, { target: 'register', dryRun: true }).data.added, 0);
 });
 
-test('the dashboard token publishes seating, and only while it is valid', () => {
+test('the publishing token publishes seating, and only while it is valid', () => {
   const p = ready();
   const rows = [{ roll: 'B26XX9001', name: 'Student One', room: 'LHC 110', block: 'A' }];
   assert.equal(p.call('publishByToken', 'dashboard@token.invalid', { token: 'nope', rows }).status, 403);

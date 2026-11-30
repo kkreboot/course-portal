@@ -374,7 +374,7 @@
     due = below.filter((s) => s.level && RANK[s.level] > RANK[lastNotice(s.roll).level]);
     const t = reg.threshold;
     return '<div class="card" id="noticeCard"><div class="panel-head"><div><h2 class="panel-title">Attendance notices <span class="muted">(' + due.length + ' due)</span></h2>' +
-      '<p class="panel-sub">Students below ' + t + '% who have reached a notice level they have not been written to at yet, by this page or the seating dashboard. ' +
+      '<p class="panel-sub">Students below ' + t + '% who have reached a notice level they have not been written to at yet, by this page. ' +
       'Each gets the course\'s agreed wording: "attend the next N in a row" if ' + t + '% is still reachable, otherwise "meet the course instructors". Instructors are in Cc.</p></div></div>' +
       (due.length ? '<div class="formgrid">' +
         '<div class="field"><label for="ntMeet">Meet the instructors by <span class="muted">(cannot-reach notices)</span></label><input type="text" id="ntMeet" maxlength="60" placeholder="e.g. 31 October 2026"></div>' +
@@ -635,7 +635,7 @@
         r.items.map((g) => '<tr><td><input type="checkbox" class="emPick" value="' + DD.esc(g.key) + '"' + (g.already >= g.students ? '' : ' checked') + '></td><td><b>' + DD.esc(g.where) + '</b></td><td class="num">' + g.students +
           '</td><td class="num">' + g.tas + '</td><td class="num">' + g.messages + '</td><td>' + (g.already ? (g.already >= g.students ? '<span class="tag">all ' + g.already + '</span>' : '<span class="tag warn">' + g.already + ' of ' + g.students + '</span>') : '<span class="muted">no</span>') + '</td></tr>').join('') +
         '</tbody></table></div><p class="small muted">' + r.items.length + ' mails. "Copies": a block of more than about 45 goes out as several identical mails, since each mail can reach at most 50 people. Daily allowance left: ' + r.quota + ' recipients.' +
-        (r.items.some((g) => g.tas) ? '' : ' No TA postings for this exam are published: publish TA duties from the seating dashboard to Bcc them.') + '</p>';
+        (r.items.some((g) => g.tas) ? '' : ' No TA postings for this exam are in the TA duty tab, so no TA is in Bcc.') + '</p>';
       $('#emAll').addEventListener('change', (ev) => document.querySelectorAll('.emPick').forEach((x) => { x.checked = ev.target.checked; }));
     } catch (err) {
       $('#emGroups').innerHTML = '<p class="err">' + DD.esc(err.message) + '</p>';
@@ -968,7 +968,8 @@
     (reg.duplicates || []).length ? add('fail', 'Roll numbers on two batch sheets', 'Each student should be on one batch sheet of the register.', reg.duplicates)
       : add('ok', 'Every student is on one batch sheet', reg.students.length + ' students on ' + (reg.source || []).join(', ') + '.');
 
-    if (!c.length) add('warn', 'No classroom seating published', 'Publish it from the seating dashboard.');
+    const SYNCED = (seating.moves || []).some((m) => m.applied);
+    if (!c.length) add('warn', 'No classroom seating published', 'Publish it on Seating › Publish from a CSV, or with a publishing token.');
     else {
       const noBlock = reg.students.filter((s) => !seat[s.roll]).map((s) => s.roll);
       noBlock.length ? add('fail', noBlock.length + ' on the register with no classroom block', 'They see no block on the portal and are missing from block signature sheets.', noBlock)
@@ -985,13 +986,16 @@
       Object.keys(rb).forEach((room) => Object.keys(rb[room]).forEach((b) => { const x = rb[room][b]; if (x.seats && x.n > x.seats) over.push(room + ' ' + b + ' (' + x.n + ' of ' + x.seats + ')'); }));
       over.length ? add('warn', 'Blocks over capacity', '', over) : add('ok', 'No block is over capacity', '');
       const noSeat = c.filter((r) => !r.seat).map((r) => r.roll);
-      if (noSeat.length) add('warn', noSeat.length + ' moved on the portal, seat not given yet', 'Apply the moves on the seating dashboard, then publish classroom blocks.', noSeat);
+      if (SYNCED && noSeat.length) add('warn', noSeat.length + ' moved on the portal, seat not given yet', 'Apply the moves in your seating tool, then publish classroom blocks again.', noSeat);
     }
-    const pending = (seating.moves || []).filter((m) => !m.applied);
-    pending.length ? add('warn', pending.length + ' portal moves not applied on the seating dashboard', 'Until they are, allocation.csv and the printed block sheets still have the old blocks.', pending.map((m) => m.roll + ' → ' + m.to))
-      : add('ok', 'Every portal move is applied on the dashboard', '');
-    const failedMoves = (seating.moves || []).filter((m) => /^not applied/.test(m.applied || ''));
-    if (failedMoves.length) add('fail', 'Moves the dashboard could not apply', '', failedMoves.map((m) => m.roll + ': ' + m.applied));
+    // A seating tool that reads the Seat moves tab marks each move Applied; without one there is nothing to check.
+    if (SYNCED) {
+      const pending = (seating.moves || []).filter((m) => !m.applied);
+      pending.length ? add('warn', pending.length + ' portal moves not applied in your seating tool', 'Until they are, its seating files and printed block sheets still have the old blocks.', pending.map((m) => m.roll + ' → ' + m.to))
+        : add('ok', 'Every portal move is applied in your seating tool', '');
+      const failedMoves = (seating.moves || []).filter((m) => /^not applied/.test(m.applied || ''));
+      if (failedMoves.length) add('fail', 'Moves the seating tool could not apply', '', failedMoves.map((m) => m.roll + ': ' + m.applied));
+    }
 
     const gaps = [];
     reg.batches.forEach((b) => {
@@ -1262,11 +1266,12 @@
     if (keep && rb[keep]) $('#moveRoom').value = keep;
     moveBlocks();
     const mv = (seating && seating.moves) || [];
-    $('#moveLog').innerHTML = mv.length ? '<h3 class="att-h">Recent moves</h3><div class="tablewrap"><table class="dtable"><thead><tr><th>When</th><th>Student</th><th>From</th><th>To</th><th>Reason</th><th>Dashboard</th></tr></thead><tbody>' +
+    const synced = mv.some((m) => m.applied);
+    $('#moveLog').innerHTML = mv.length ? '<h3 class="att-h">Recent moves</h3><div class="tablewrap"><table class="dtable"><thead><tr><th>When</th><th>Student</th><th>From</th><th>To</th><th>Reason</th><th>Mailed</th>' + (synced ? '<th>Seating tool</th>' : '') + '</tr></thead><tbody>' +
       mv.slice(0, 15).map((m) => '<tr><td class="mono">' + DD.esc(m.time) + '</td><td><span class="mono">' + DD.esc(m.roll) + '</span> ' + DD.esc(m.name) +
-        '</td><td>' + DD.esc(m.from) + '</td><td><b>' + DD.esc(m.to) + '</b></td><td>' + DD.esc(m.note || '') + '</td><td>' + (m.mailed ? '✓' : '<span class="muted">no</span>') + '</td><td>' +
-        (m.applied ? '<span class="tag">applied ' + DD.esc(m.applied) + '</span>' : '<span class="tag warn">not yet</span>') + '</td></tr>').join('') +
-      '</tbody></table></div><p class="small muted">"Not yet" moves are applied to allocation.csv from the seating dashboard\'s Publish to portal page.</p>' : '';
+        '</td><td>' + DD.esc(m.from) + '</td><td><b>' + DD.esc(m.to) + '</b></td><td>' + DD.esc(m.note || '') + '</td><td>' + (m.mailed ? '✓' : '<span class="muted">no</span>') + '</td>' +
+        (synced ? '<td>' + (m.applied ? '<span class="tag">applied ' + DD.esc(m.applied) + '</span>' : '<span class="tag warn">not yet</span>') + '</td>' : '') + '</tr>').join('') +
+      '</tbody></table></div>' : '';
     moveSync();
   }
 

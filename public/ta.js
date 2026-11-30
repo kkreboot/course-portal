@@ -51,7 +51,7 @@
     start(user);
   }
 
-  /** The TA's own weekly duty and exam postings, as published from the seating dashboard. */
+  /** The TA's own weekly duty and exam postings, from the TA duty tab of the course sheet. */
   async function loadDuty() {
     let d;
     try { d = await DD.api('/api/my-duty'); } catch { return; }
