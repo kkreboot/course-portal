@@ -10,3 +10,5 @@ private/
 .clasp.json
 .clasp-deployment
 .clasp-unused-Code.js
+# built demo site (npm run build:pages; published by .github/workflows/pages.yml)
+site/

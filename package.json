@@ -15,7 +15,8 @@
     "update": "node scripts/update.mjs",
     "script:create": "node scripts/script.mjs create",
     "script:push": "node scripts/script.mjs push",
-    "script:deploy": "node scripts/script.mjs deploy"
+    "script:deploy": "node scripts/script.mjs deploy",
+    "build:pages": "node scripts/build-pages.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.20.0"

@@ -23,6 +23,10 @@ students in two batches, at IIT Jodhpur.
 
 ## Try it first (two minutes, nothing to set up)
 
+**Live demo: https://kkreboot.github.io/course-portal/** (switch between the student, TA and admin
+views with the bar at the bottom). It runs entirely in your browser on invented sample data, and
+nothing you type is sent anywhere. To run the same demo on your own computer:
+
 ```bash
 git clone https://github.com/kkreboot/course-portal.git
 cd course-portal

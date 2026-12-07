@@ -112,7 +112,27 @@
     '/api/answered': () => ({ items: allDoubts().filter((d) => d.repliedAt) }),
     '/api/my-duty': () => ({ weekly: [], exams: [] }),
     '/api/my-mark-queries': () => ({ items: [] }),
-    '/api/stats': () => ({ total: allDoubts().length, byStatus: {}, byCategory: {}, byStaff: [], byDay: [], byWeek: [] }),
+    '/api/stats': () => {
+      // An invented term: 214 doubts from August to the doubt deadline, then the live demo doubts on top.
+      const extra = S.doubts.length, open = S.doubts.filter((d) => !d.repliedAt).length;
+      const L = (pairs) => pairs.map(([label, n]) => ({ label, n }));
+      const weeks = [6, 14, 19, 23, 17, 11, 25, 9, 12, 18, 21, 16, 15, 8].map((n, i) => {
+        const d = new Date(2026, 7, 3 + 7 * i);
+        return { label: String(d.getDate()).padStart(2, '0') + ' ' + d.toLocaleString('en-GB', { month: 'short' }), n };
+      });
+      const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(Date.now() - (13 - i) * 864e5); return { label: String(d.getDate()).padStart(2, '0') + ' ' + d.toLocaleString('en-GB', { month: 'short' }), n: i === 13 ? extra : 0 }; });
+      return {
+        total: 214 + extra, answered: 210 + extra - open, waiting: 4 + open, waitingLong: 0, staleHours: 48,
+        reply: { count: 171, medianHours: 6.5, averageHours: 11.2 },
+        byStatus: L([['Answered', 171], ['Closed', 39], ['Open', 4 + open]]),
+        byCategory: L([['Lecture concept', 92], ['Practice problem', 61], ['Assignment', 33], ['Quiz or exam', 21], ['Other', 7 + extra]]),
+        byModule: L([['Module 2: Magnetostatics', 34], ['Module 3: Electrodynamics', 27], ['Module 1: Electrostatics', 19], ['Module 4: Optics', 12]]),
+        byMedium: L([['English medium', 131 + extra], ['Hindi medium', 83]]),
+        byStaff: L([['TA 01', 31], ['TA 04', 27], ['TA 02', 24], ['TA 07', 22], ['TA 03', 19], ['TA 05', 17], ['Dr. Instructor One', 12]]),
+        byResolution: L([['Answered by email', 171], ['Solved in class', 26], ['Solved in person', 13]]),
+        byDay: days, byWeek: weeks, closedAt: '2026-11-07T23:59:59+05:30',
+      };
+    },
     '/api/settings': () => Object.assign({}, SETTINGS, { course: pub() }),
     '/api/admin/course': () => ({ course: COURSE, students: students.length, links: { register: '#course', grades: '#course', portal: '#course' } }),
     '/api/admin/students': () => ({ items: students.map((s) => ({ roll: s.roll, name: s.name, batch: s.batch + ' medium', email: '' })), pattern: COURSE.rollPattern, domain: COURSE.domain }),
@@ -164,6 +184,11 @@
     return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
 
+  // The demo term is over, so the calendar opens with past dates shown.
+  if (page === '/calendar') document.addEventListener('DOMContentLoaded', () => {
+    const t = setInterval(() => { const c = document.getElementById('calPast'); if (c && document.querySelector('#calBox .cal-row, #calBox .card')) { clearInterval(t); if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change')); } } }, 150);
+    setTimeout(() => clearInterval(t), 8000);
+  });
   // A banner to switch between the three views.
   document.addEventListener('DOMContentLoaded', () => {
     const bar = document.createElement('div');
