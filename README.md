@@ -15,6 +15,8 @@ wrong. Instructors manage everything from an admin page.
 It was built for and used through a full semester of a first-year physics course of about 365
 students in two batches, at IIT Jodhpur.
 
+**[Open the live demo](https://kkreboot.github.io/course-portal/)** to click through these pages yourself, on sample data.
+
 | Student: marks | Student: attendance | TA: doubt queue |
 |---|---|---|
 | ![Marks](docs/screenshots/student-marks.png) | ![Attendance](docs/screenshots/student-attendance.png) | ![TA queue](docs/screenshots/ta-queue.png) |
